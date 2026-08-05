@@ -1,6 +1,9 @@
 import "server-only";
 
 import { z } from "zod";
+import { normalizePlayerName } from "../domain/player-names";
+
+export { normalizePlayerName } from "../domain/player-names";
 
 const uuidSchema = z.uuid();
 const playerNameSchema = z.string().trim().min(2).max(80);
@@ -46,10 +49,6 @@ export async function archivePlayer(database: D1Database, rawPlayerId: string): 
   }
 
   return "Spieler wurde archiviert. Vergangene Turniere und Spiele bleiben erhalten.";
-}
-
-export function normalizePlayerName(name: string): string {
-  return name.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("de");
 }
 
 export function translatePlayerDatabaseError(error: unknown): PlayerOperationError {

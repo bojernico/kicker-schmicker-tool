@@ -5,6 +5,11 @@ initOpenNextCloudflareForDev();
 
 const nextConfig: NextConfig = {
   typedRoutes: true,
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "11mb",
+    },
+  },
 };
 
 export default nextConfig;

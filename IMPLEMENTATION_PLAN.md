@@ -4,9 +4,9 @@ Last updated: 2026-08-05
 
 ## Current position
 
-**Milestones 1–4 are complete. Milestone 5 is next.**
+**Milestones 1–5 are complete. Milestone 6 is next.**
 
-The authenticated Cloudflare D1 read and mutation paths, SQLite migration, development seed, and production tournament/player UI are implemented. Native tournaments can be created, managed, completed, archived, and reopened; player profiles support quarter and all-time statistics with game and relationship records. The Western Europe D1 database is created, bound, migrated, seeded, and verified remotely. Import and export is the next active scope.
+The authenticated Cloudflare D1 read and mutation paths, SQLite migration, development seed, and production tournament/player UI are implemented. Native tournaments can be created, managed, completed, archived, and reopened; player profiles support quarter and all-time statistics with game and relationship records. Kickertool JSON import supports validation, mapping, database comparison, and atomic idempotent confirmation. The versioned CSV ZIP bundle exports and re-imports archived tournaments without data loss; imported tournaments remain immutable and excluded from native pairing. Expanded verification is the next active milestone.
 
 ## Milestones
 
@@ -71,16 +71,16 @@ Definition of done: the active-tournament workflow survives refreshes and cannot
 
 Definition of done: all native-tournament and player workflows in the MVP plan are usable without demo data or placeholder controls.
 
-### 5. Import and export
+### 5. Import and export — Completed
 
-- [ ] Implement Kickertool JSON parsing and validation
-- [ ] Normalize and match player names
-- [ ] Build the import preview and manual player mapping flow
-- [ ] Report new, changed, removed, skipped, and invalid matches
-- [ ] Implement atomic, idempotent import confirmation
-- [ ] Implement the CSV ZIP export bundle
-- [ ] Implement CSV ZIP import as an immutable archive tournament
-- [ ] Keep imported tournaments out of future pairing calculations
+- [x] Implement Kickertool JSON parsing and validation
+- [x] Normalize and match player names
+- [x] Build the import preview and manual player mapping flow
+- [x] Report new, changed, removed, skipped, and invalid matches
+- [x] Implement atomic, idempotent import confirmation
+- [x] Implement the CSV ZIP export bundle
+- [x] Implement CSV ZIP import as an immutable archive tournament
+- [x] Keep imported tournaments out of future pairing calculations
 
 Definition of done: repeated imports update the same archive without duplicates, and an exported CSV ZIP can be imported again without data loss.
 

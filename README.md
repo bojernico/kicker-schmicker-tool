@@ -14,6 +14,8 @@ Desktop-first Web-App für das fortlaufende softaware Quartalsturnier.
 - idempotenter Entwicklungs-Seed mit anonymisierten Spielern sowie abgeschlossenen und einem offenen Spiel
 - erste Ansichten für Rangliste, Spielerprofile, Archiv und Import/Export
 - produktive Spieler- und Turnierverwaltung mit Archiv, Wiedereröffnung und Zeitraumfiltern
+- validierter, idempotenter Kickertool-JSON-Import mit Vorschau und Spielerzuordnung
+- versionierter CSV-ZIP-Export und atomarer Re-Import als unveränderliches Archiv
 - OpenNext-/Wrangler-Konfiguration für Cloudflare Workers
 
 Die Ansichten lesen über das Cloudflare-Binding `DB` aus D1. Turnieränderungen laufen über authentifizierte Server Actions und werden direkt in D1 persistiert. Atomare Statements, transaktionale Batches und Datenbank-Constraints schützen konkurrierende Änderungen.
