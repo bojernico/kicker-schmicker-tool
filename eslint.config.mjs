@@ -5,5 +5,10 @@ import nextTypescript from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextVitals,
   ...nextTypescript,
-  globalIgnores([".next/**", "prototype/**"]),
+  globalIgnores([
+    ".next/**",
+    ".open-next/**",
+    "cloudflare-env.d.ts",
+    "prototype/**",
+  ]),
 ]);

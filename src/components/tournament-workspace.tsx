@@ -7,13 +7,23 @@ import { canGenerateMatch, isValidFinalScore } from "@/lib/domain/rules";
 import { calculateStatistics, rankPlayers } from "@/lib/domain/statistics";
 import type { CompletedMatch, PendingMatch, Player } from "@/lib/domain/types";
 
-export function TournamentWorkspace({ initialPlayers, initialMatches }: { initialPlayers: Player[]; initialMatches: CompletedMatch[] }) {
+export function TournamentWorkspace({
+  initialPlayers,
+  initialMatches,
+  initialPending,
+}: {
+  initialPlayers: Player[];
+  initialMatches: CompletedMatch[];
+  initialPending: PendingMatch | null;
+}) {
   const [players, setPlayers] = useState(initialPlayers);
   const [matches, setMatches] = useState(initialMatches);
-  const [pending, setPending] = useState<PendingMatch | null>(null);
+  const [pending, setPending] = useState<PendingMatch | null>(initialPending);
   const [scoreA, setScoreA] = useState(0);
   const [scoreB, setScoreB] = useState(0);
-  const [notice, setNotice] = useState("Bereit für das nächste Spiel");
+  const [notice, setNotice] = useState(
+    initialPending ? `Offenes Spiel #${initialPending.number} aus der Datenbank geladen.` : "Bereit für das nächste Spiel",
+  );
   const playerById = useMemo(() => new Map(players.map((player) => [player.id, player])), [players]);
   const stats = useMemo(() => calculateStatistics(players, matches), [players, matches]);
   const ranking = useMemo(() => rankPlayers(stats.values()), [stats]);

@@ -4,9 +4,9 @@ Last updated: 2026-08-05
 
 ## Current position
 
-**Milestone 1 is complete. Milestone 2 is next.**
+**Milestone 1 is complete. Milestone 2 is in progress.**
 
-The application foundation is implemented and committed in `831e2f7`. The UI currently uses local demo tournament data. The next milestone connects the application to a development Supabase/PostgreSQL database.
+The authenticated Cloudflare D1 read models, SQLite migration, development seed, and database-backed page reads are implemented. The Western Europe D1 database is created, bound, migrated, seeded, and verified remotely. Completing the milestone now requires adding the three runtime authentication secrets and redeploying the Worker.
 
 ## Milestones
 
@@ -18,28 +18,29 @@ The application foundation is implemented and committed in `831e2f7`. The UI cur
 - [x] Application navigation and German UI shell
 - [x] Active-tournament interface based on the selected prototype direction
 - [x] Pure pairing, score-validation, statistics, and ranking logic
-- [x] Initial PostgreSQL migration and database constraints
+- [x] Initial Cloudflare D1 migration and database constraints
 - [x] Initial ranking, player, profile, archive, and import/export pages
 - [x] Unit tests, typecheck, lint, and production build
 
 Reference commit: `831e2f7` (`feat: establish Kickertool MVP foundation`)
 
-### 2. Supabase persistence — Next
+### 2. Cloudflare D1 persistence — In progress
 
-- [ ] Create or select the development Supabase project
-- [ ] Configure `DATABASE_URL` for the serverless pooler
-- [ ] Configure `DIRECT_URL` for migrations
-- [ ] Apply `db/migrations/0001_initial.sql`
-- [ ] Add a small development seed with anonymized players and matches
-- [ ] Create authenticated data-access functions for:
-  - [ ] active tournament
-  - [ ] tournament participants
-  - [ ] completed and pending matches
-  - [ ] player pool
-  - [ ] derived statistics and rankings
-- [ ] Replace page-level demo reads with database read models
+- [x] Create the remote `softaware-kickertool` D1 database
+- [x] Bind the remote database to `DB` in `wrangler.jsonc`
+- [x] Configure the local `DB` binding and generated Cloudflare types
+- [x] Apply `db/migrations/0001_initial.sql` locally
+- [x] Apply `db/migrations/0001_initial.sql` remotely
+- [x] Add a small development seed with anonymized players and matches
+- [x] Create authenticated data-access functions for:
+  - [x] active tournament
+  - [x] tournament participants
+  - [x] completed and pending matches
+  - [x] player pool
+  - [x] derived statistics and rankings
+- [x] Replace page-level demo reads with database read models
 
-Definition of done: after login, refreshing the application loads the seeded tournament, players, matches, and ranking from PostgreSQL rather than `demo-data.ts`.
+Definition of done: after login, refreshing the application loads the seeded tournament, players, matches, and ranking from D1 rather than `demo-data.ts`.
 
 ### 3. Transactional tournament operations
 
@@ -87,7 +88,7 @@ Definition of done: repeated imports update the same archive without duplicates,
 
 - [ ] Expand pairing tests for fairness, pauses, new players, repeats, and strength
 - [ ] Expand statistics and ranking tie-breaker tests
-- [ ] Add PostgreSQL integration tests for transactional invariants
+- [ ] Add D1 integration tests for transactional invariants
 - [ ] Add import mapping, invalid-record, idempotency, and round-trip tests
 - [ ] Add the authenticated end-to-end workflow
 - [ ] Verify the anonymized fixture and the private real export separately
@@ -96,16 +97,16 @@ Definition of done: automated tests cover the acceptance paths from the MVP plan
 
 ### 7. Preview and production release
 
-- [ ] Deploy a Vercel Preview
-- [ ] Configure Preview Supabase and environment variables
+- [x] Configure and deploy a Cloudflare Workers preview
+- [ ] Configure Preview D1 and Cloudflare Worker secrets
 - [ ] Run browser acceptance testing on Preview
-- [ ] Apply the production migration through the direct connection
+- [ ] Apply the production D1 migration with Wrangler
 - [ ] Configure production credentials and session secret
 - [ ] Run the first controlled Kickertool import
 - [ ] Verify the imported count and skipped placeholder
 - [ ] Promote the verified deployment to production
 
-Definition of done: the protected production application is live, the controlled import is verified, and all production mutations use the Supabase pooler.
+Definition of done: the protected Cloudflare Workers production application is live, the controlled import is verified, and all production mutations use D1.
 
 ## Explicitly outside the MVP
 

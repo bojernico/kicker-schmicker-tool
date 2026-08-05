@@ -5,24 +5,34 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "postbuild": "node scripts/prepare-opennext.mjs",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "db:migrate": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "db:seed": "wrangler d1 execute DB --local --file=db/seeds/development.sql",
+    "db:seed:remote": "wrangler d1 execute DB --remote --file=db/seeds/development.sql",
+    "build:cloudflare": "opennextjs-cloudflare build",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "prototype": "node prototype-server.mjs"
   },
   "dependencies": {
+    "@opennextjs/cloudflare": "^1.20.2",
     "bcryptjs": "3.0.2",
     "jose": "6.1.2",
     "lucide-react": "0.536.0",
     "next": "16.3.0",
-    "postgres": "3.4.7",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "zod": "4.0.17"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260804.1",
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "24.3.0",
     "@types/react": "19.1.10",
@@ -31,6 +41,7 @@
     "eslint-config-next": "16.3.0",
     "tailwindcss": "4.3.3",
     "typescript": "6.0.3",
-    "vitest": "4.1.10"
+    "vitest": "4.1.10",
+    "wrangler": "^4.118.0"
   }
 }

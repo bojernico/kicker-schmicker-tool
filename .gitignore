@@ -4,6 +4,8 @@
 # Next.js
 /.next
 /out
+/.open-next
+/.wrangler
 
 # local environment and logs
 .env*
