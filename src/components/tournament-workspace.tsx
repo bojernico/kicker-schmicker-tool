@@ -30,9 +30,10 @@ export function TournamentWorkspace({
   const pending = initialPending;
   const [scoreA, setScoreA] = useState(0);
   const [scoreB, setScoreB] = useState(0);
-  const [notice, setNotice] = useState(
-    initialPending ? `Offenes Spiel #${initialPending.number} aus der Datenbank geladen.` : "Bereit für das nächste Spiel",
-  );
+  const [notice, setNotice] = useState<{ kind: "info" | "pending" | "success" | "error"; message: string }>({
+    kind: "info",
+    message: initialPending ? `Offenes Spiel #${initialPending.number} aus der Datenbank geladen.` : "Bereit für das nächste Spiel",
+  });
   const playerById = useMemo(() => new Map(players.map((player) => [player.id, player])), [players]);
   const stats = useMemo(() => calculateStatistics(players, matches), [players, matches]);
   const ranking = useMemo(() => rankPlayers(stats.values()), [stats]);
@@ -46,7 +47,7 @@ export function TournamentWorkspace({
   function togglePlayer(playerId: string) {
     const player = playerById.get(playerId)!;
     if (pending) {
-      setNotice("Aktivstatus gesperrt: offenes Spiel zuerst abschließen oder löschen.");
+      setNotice({ kind: "error", message: "Aktivstatus gesperrt: offenes Spiel zuerst abschließen oder löschen." });
       return;
     }
     runMutation(() => setParticipantActiveAction(tournamentId, playerId, !player.active));
@@ -62,9 +63,10 @@ export function TournamentWorkspace({
   }
 
   function runMutation(operation: () => Promise<TournamentActionResult>) {
+    setNotice({ kind: "pending", message: "Änderung wird gespeichert …" });
     startMutation(async () => {
       const result = await operation();
-      setNotice(result.message);
+      setNotice({ kind: result.ok ? "success" : "error", message: result.message });
       if (result.ok) {
         setScoreA(0);
         setScoreB(0);
@@ -74,8 +76,8 @@ export function TournamentWorkspace({
 
   return (
     <div className="mx-auto max-w-[1450px] p-10">
-      <div className="mb-4 flex items-center gap-3 rounded-md border border-lime-200 bg-lime-50 px-4 py-3 text-sm text-lime-900">
-        <CircleAlert size={17} /><span>{notice}</span><span className="ml-auto text-xs font-bold text-lime-700">{activeCount} aktiv · {matches.length} Spiele</span>
+      <div aria-live="polite" aria-busy={isMutating} className={`mb-4 flex items-center gap-3 rounded-md border px-4 py-3 text-sm ${notice.kind === "error" ? "border-red-200 bg-red-50 text-red-800" : notice.kind === "success" ? "border-lime-200 bg-lime-50 text-lime-900" : "border-zinc-200 bg-white text-zinc-700"}`}>
+        <CircleAlert size={17} /><span>{notice.message}</span><span className="ml-auto text-xs font-bold">{activeCount} aktiv · {matches.length} Spiele</span>
       </div>
       <section className="overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-[0_12px_40px_rgba(30,35,30,.05)]">
         <div className="flex items-center justify-between border-b border-zinc-200 px-6 py-4">
@@ -90,10 +92,10 @@ export function TournamentWorkspace({
               <Team label="Team Anthrazit" ids={pending.teamB} playerById={playerById} align="right" />
             </div>
             <div className="mt-7 flex justify-center gap-8"><ScorePicker label="Team Limette" value={scoreA} onChange={(value) => { setScoreA(value); if (value === 5 && scoreB === 5) setScoreB(4); }} /><ScorePicker label="Team Anthrazit" value={scoreB} onChange={(value) => { setScoreB(value); if (value === 5 && scoreA === 5) setScoreA(4); }} /></div>
-            <div className="mt-7 flex justify-center gap-3 border-t border-zinc-200 pt-6"><button onClick={deleteLast} disabled={isMutating} className="flex cursor-pointer items-center gap-2 rounded-md border border-zinc-200 px-4 py-2.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-35"><Trash2 size={17} /> Löschen</button><button onClick={completeMatch} disabled={isMutating || !isValidFinalScore(scoreA, scoreB)} className="flex cursor-pointer items-center gap-2 rounded-md bg-[#77B300] px-5 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-35"><Check size={17} /> Spiel abschließen</button></div>
+            <div className="mt-7 flex justify-center gap-3 border-t border-zinc-200 pt-6"><button onClick={deleteLast} disabled={isMutating} className="flex cursor-pointer items-center gap-2 rounded-md border border-zinc-200 px-4 py-2.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-35"><Trash2 size={17} /> {isMutating ? "Speichert …" : "Löschen"}</button><button onClick={completeMatch} disabled={isMutating || !isValidFinalScore(scoreA, scoreB)} className="flex cursor-pointer items-center gap-2 rounded-md bg-[#77B300] px-5 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-35"><Check size={17} /> {isMutating ? "Speichert …" : "Spiel abschließen"}</button></div>
           </div>
         ) : (
-          <div className="flex min-h-72 flex-col items-center justify-center p-10 text-center"><span className="grid size-16 place-items-center rounded-full bg-lime-50 text-[#77B300]"><Trophy size={31} /></span><h3 className="mt-5 text-2xl font-black">Kein offenes Spiel</h3><p className="mt-2 max-w-md text-sm leading-relaxed text-zinc-500">Die nächste Paarung bevorzugt ausgeglichene Einsätze und vermeidet wiederholte Partner und Gegner.</p><button onClick={createMatch} disabled={isMutating || !canGenerate} className="mt-5 flex cursor-pointer items-center gap-2 rounded-md bg-[#77B300] px-5 py-3 text-sm font-black text-white shadow-lg shadow-lime-900/10 disabled:cursor-not-allowed disabled:opacity-35"><Plus size={18} /> Nächstes Spiel erzeugen</button>{activeCount < 4 ? <span className="mt-3 text-xs font-bold text-red-600">Mindestens vier aktive Spieler erforderlich.</span> : null}</div>
+          <div className="flex min-h-72 flex-col items-center justify-center p-10 text-center"><span className="grid size-16 place-items-center rounded-full bg-lime-50 text-[#77B300]"><Trophy size={31} /></span><h3 className="mt-5 text-2xl font-black">Kein offenes Spiel</h3><p className="mt-2 max-w-md text-sm leading-relaxed text-zinc-500">Die nächste Paarung bevorzugt ausgeglichene Einsätze und vermeidet wiederholte Partner und Gegner.</p><button onClick={createMatch} disabled={isMutating || !canGenerate} className="mt-5 flex cursor-pointer items-center gap-2 rounded-md bg-[#77B300] px-5 py-3 text-sm font-black text-white shadow-lg shadow-lime-900/10 disabled:cursor-not-allowed disabled:opacity-35"><Plus size={18} /> {isMutating ? "Paarung wird erzeugt …" : "Nächstes Spiel erzeugen"}</button>{activeCount < 4 ? <span className="mt-3 text-xs font-bold text-red-600">Mindestens vier aktive Spieler erforderlich.</span> : null}</div>
         )}
       </section>
       <div className="mt-4 grid grid-cols-2 gap-4">

@@ -19,6 +19,25 @@ import {
 
 export type TournamentActionResult = { ok: true; message: string } | { ok: false; message: string };
 
+export type TournamentFormState = {
+  status: "idle" | "success" | "error";
+  message: string;
+};
+
+export const initialTournamentFormState: TournamentFormState = { status: "idle", message: "" };
+
+export async function createTournamentFormAction(
+  previousState: TournamentFormState,
+  formData: FormData,
+): Promise<TournamentFormState> {
+  void previousState;
+  const result = await createTournamentAction({
+    name: String(formData.get("name") ?? ""),
+    quarter: String(formData.get("quarter") ?? ""),
+  });
+  return { status: result.ok ? "success" : "error", message: result.message };
+}
+
 export async function createTournamentAction(input: { name: string; quarter: string }): Promise<TournamentActionResult> {
   return authenticatedMutation((database) => createQuarterlyTournament(database, input));
 }

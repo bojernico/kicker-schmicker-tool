@@ -4,9 +4,9 @@ Last updated: 2026-08-05
 
 ## Current position
 
-**Milestones 1–3 are complete. Milestone 4 is next.**
+**Milestones 1–4 are complete. Milestone 5 is next.**
 
-The authenticated Cloudflare D1 read and mutation paths, SQLite migration, development seed, and database-backed page reads are implemented. Tournament mutations use Server Actions, atomic D1 statements, transactional batches, and database constraints for concurrency control. The Western Europe D1 database is created, bound, migrated, seeded, and verified remotely.
+The authenticated Cloudflare D1 read and mutation paths, SQLite migration, development seed, and production tournament/player UI are implemented. Native tournaments can be created, managed, completed, archived, and reopened; player profiles support quarter and all-time statistics with game and relationship records. The Western Europe D1 database is created, bound, migrated, seeded, and verified remotely. Import and export is the next active scope.
 
 ## Milestones
 
@@ -58,16 +58,16 @@ Definition of done: after login, refreshing the application loads the seeded tou
 
 Definition of done: the active-tournament workflow survives refreshes and cannot create two active tournaments or two pending matches for one tournament.
 
-### 4. Production tournament and player UI
+### 4. Production tournament and player UI — Completed
 
-- [ ] Replace client-only tournament state with Server Action results
-- [ ] Complete empty, loading, pending, success, and error states
-- [ ] Implement player creation and archiving
-- [ ] Complete the current-quarter ranking
-- [ ] Complete player profiles with quarter and “Gesamte Zeit” filters
-- [ ] Add chronological games and partner/opponent records
-- [ ] Complete the tournament archive
-- [ ] Implement tournament completion and reopening controls
+- [x] Replace client-only tournament state with Server Action results
+- [x] Complete empty, loading, pending, success, and error states
+- [x] Implement player creation and archiving
+- [x] Complete the current-quarter ranking
+- [x] Complete player profiles with quarter and “Gesamte Zeit” filters
+- [x] Add chronological games and partner/opponent records
+- [x] Complete the tournament archive
+- [x] Implement tournament completion and reopening controls
 
 Definition of done: all native-tournament and player workflows in the MVP plan are usable without demo data or placeholder controls.
 

@@ -37,6 +37,13 @@ export type ActiveTournamentReadModel = TournamentStatistics & {
   participants: Player[];
   matches: CompletedMatch[];
   pendingMatch: PendingMatch | null;
+  availablePlayers: Player[];
+};
+
+export type TournamentArchiveEntry = {
+  tournament: Tournament;
+  participantCount: number;
+  matchCount: number;
 };
 
 export type PlayerPoolReadModel = {
@@ -48,8 +55,14 @@ export type PlayerPoolReadModel = {
 export type PlayerProfileReadModel = {
   player: Player;
   players: Player[];
-  matches: CompletedMatch[];
-  statistics: PlayerStats;
+  matches: PlayerProfileMatch[];
+  quarters: string[];
+};
+
+export type PlayerProfileMatch = CompletedMatch & {
+  tournamentId: string;
+  tournamentName: string;
+  quarter: string;
 };
 
 type TournamentRow = {
@@ -79,6 +92,17 @@ type MatchRow = {
   score_a: number | null;
   score_b: number | null;
   completed_at: string | null;
+};
+
+type TournamentArchiveRow = TournamentRow & {
+  participant_count: number;
+  match_count: number;
+};
+
+type PlayerProfileMatchRow = MatchRow & {
+  tournament_id: string;
+  tournament_name: string;
+  tournament_quarter: string;
 };
 
 const uuidSchema = z.uuid();
@@ -122,9 +146,10 @@ export async function getActiveTournamentReadModel(): Promise<ActiveTournamentRe
   const tournament = await loadActiveTournament(database);
   if (!tournament) return null;
 
-  const [participants, matches] = await Promise.all([
+  const [participants, matches, pool] = await Promise.all([
     loadTournamentParticipants(database, tournament.id),
     loadTournamentMatches(database, tournament.id),
+    loadPlayerPool(database, tournament.id),
   ]);
   const derived = deriveStatistics(participants, matches.completed);
 
@@ -133,8 +158,37 @@ export async function getActiveTournamentReadModel(): Promise<ActiveTournamentRe
     participants,
     matches: matches.completed,
     pendingMatch: matches.pending,
+    availablePlayers: pool.filter((player) => !participants.some((participant) => participant.id === player.id)),
     ...derived,
   };
+}
+
+export async function getTournamentArchive(): Promise<TournamentArchiveEntry[]> {
+  await requireSession();
+  const { results } = await (await db()).prepare(`
+    SELECT
+      t.id,
+      t.name,
+      t.quarter,
+      t.source,
+      t.status,
+      t.started_at,
+      t.ended_at,
+      count(DISTINCT tp.player_id) AS participant_count,
+      count(DISTINCT CASE WHEN m.status = 'completed' THEN m.id END) AS match_count
+    FROM tournaments t
+    LEFT JOIN tournament_players tp ON tp.tournament_id = t.id
+    LEFT JOIN matches m ON m.tournament_id = t.id
+    WHERE t.status IN ('completed', 'imported')
+    GROUP BY t.id
+    ORDER BY coalesce(t.ended_at, t.started_at) DESC, t.name
+  `).all<TournamentArchiveRow>();
+
+  return results.map((row) => ({
+    tournament: mapTournament(row),
+    participantCount: row.participant_count,
+    matchCount: row.match_count,
+  }));
 }
 
 export async function getPlayerPoolReadModel(): Promise<PlayerPoolReadModel> {
@@ -170,10 +224,8 @@ export async function getPlayerProfileReadModel(playerId: string): Promise<Playe
   if (!player) return null;
 
   const matches = await loadCompletedMatchesForPlayer(database, parsedId.data);
-  const statistics = calculateStatistics([player], matches).get(player.id);
-  if (!statistics) return null;
-
-  return { player, players, matches, statistics };
+  const quarters = [...new Set(matches.map((match) => match.quarter))].sort().reverse();
+  return { player, players, matches, quarters };
 }
 
 export async function loadActiveTournament(database: D1Database): Promise<Tournament | null> {
@@ -248,30 +300,39 @@ export async function loadTournamentMatches(database: D1Database, tournamentId: 
   return mapMatches(results);
 }
 
-async function loadCompletedMatchesForPlayer(database: D1Database, playerId: string): Promise<CompletedMatch[]> {
+async function loadCompletedMatchesForPlayer(database: D1Database, playerId: string): Promise<PlayerProfileMatch[]> {
   const { results } = await database.prepare(`
     SELECT
-      id,
-      match_number,
-      team_a_player_1_id,
-      team_a_player_2_id,
-      team_b_player_1_id,
-      team_b_player_2_id,
-      status,
-      score_a,
-      score_b,
-      completed_at
-    FROM matches
-    WHERE status = 'completed'
+      m.id,
+      m.tournament_id,
+      t.name AS tournament_name,
+      t.quarter AS tournament_quarter,
+      m.match_number,
+      m.team_a_player_1_id,
+      m.team_a_player_2_id,
+      m.team_b_player_1_id,
+      m.team_b_player_2_id,
+      m.status,
+      m.score_a,
+      m.score_b,
+      m.completed_at
+    FROM matches m
+    JOIN tournaments t ON t.id = m.tournament_id
+    WHERE m.status = 'completed'
       AND ? IN (
-        team_a_player_1_id,
-        team_a_player_2_id,
-        team_b_player_1_id,
-        team_b_player_2_id
+        m.team_a_player_1_id,
+        m.team_a_player_2_id,
+        m.team_b_player_1_id,
+        m.team_b_player_2_id
       )
-    ORDER BY completed_at, match_number
-  `).bind(playerId).all<MatchRow>();
-  return mapMatches(results).completed;
+    ORDER BY m.completed_at, m.match_number
+  `).bind(playerId).all<PlayerProfileMatchRow>();
+  return results.map((row) => ({
+    ...mapCompletedMatch(row),
+    tournamentId: row.tournament_id,
+    tournamentName: row.tournament_name,
+    quarter: row.tournament_quarter,
+  }));
 }
 
 function deriveStatistics(players: Player[], matches: CompletedMatch[]): TournamentStatistics {
@@ -315,16 +376,25 @@ function mapMatches(rows: MatchRow[]): TournamentMatches {
       throw new Error(`Abgeschlossenes Spiel ${row.id} enthält kein vollständiges Ergebnis.`);
     }
 
-    completed.push({
-      id: row.id,
-      ...teams,
-      scoreA: row.score_a,
-      scoreB: row.score_b,
-      completedAt: toIsoString(row.completed_at),
-    });
+    completed.push(mapCompletedMatch(row));
   }
 
   return { completed, pending };
+}
+
+function mapCompletedMatch(row: MatchRow): CompletedMatch {
+  if (row.score_a === null || row.score_b === null || row.completed_at === null) {
+    throw new Error(`Abgeschlossenes Spiel ${row.id} enthält kein vollständiges Ergebnis.`);
+  }
+  return {
+    id: row.id,
+    number: row.match_number,
+    teamA: [row.team_a_player_1_id, row.team_a_player_2_id],
+    teamB: [row.team_b_player_1_id, row.team_b_player_2_id],
+    scoreA: row.score_a,
+    scoreB: row.score_b,
+    completedAt: toIsoString(row.completed_at),
+  };
 }
 
 function toIsoString(value: string): string {
