@@ -4,9 +4,9 @@ Last updated: 2026-08-05
 
 ## Current position
 
-**Milestone 1 is complete. Milestone 2 is in progress.**
+**Milestones 1–3 are complete. Milestone 4 is next.**
 
-The authenticated Cloudflare D1 read models, SQLite migration, development seed, and database-backed page reads are implemented. The Western Europe D1 database is created, bound, migrated, seeded, and verified remotely. Completing the milestone now requires adding the three runtime authentication secrets and redeploying the Worker.
+The authenticated Cloudflare D1 read and mutation paths, SQLite migration, development seed, and database-backed page reads are implemented. Tournament mutations use Server Actions, atomic D1 statements, transactional batches, and database constraints for concurrency control. The Western Europe D1 database is created, bound, migrated, seeded, and verified remotely.
 
 ## Milestones
 
@@ -24,7 +24,7 @@ The authenticated Cloudflare D1 read models, SQLite migration, development seed,
 
 Reference commit: `831e2f7` (`feat: establish Kickertool MVP foundation`)
 
-### 2. Cloudflare D1 persistence — In progress
+### 2. Cloudflare D1 persistence — Completed
 
 - [x] Create the remote `softaware-kickertool` D1 database
 - [x] Bind the remote database to `DB` in `wrangler.jsonc`
@@ -42,19 +42,19 @@ Reference commit: `831e2f7` (`feat: establish Kickertool MVP foundation`)
 
 Definition of done: after login, refreshing the application loads the seeded tournament, players, matches, and ranking from D1 rather than `demo-data.ts`.
 
-### 3. Transactional tournament operations
+### 3. Transactional tournament operations — Completed
 
-- [ ] Create and rename a quarterly tournament
-- [ ] Add players from the central pool
-- [ ] Change participant active status
-- [ ] Generate a fair pending match
-- [ ] Record only valid final scores from `5:0` through `5:4`, or the reverse
-- [ ] Delete the latest pending or completed match repeatedly
-- [ ] Complete a tournament
-- [ ] Reopen a native completed tournament
-- [ ] Require a valid session inside every Server Action
-- [ ] Use database transactions and locking for concurrent operations
-- [ ] Translate database constraint failures into German UI errors
+- [x] Create and rename a quarterly tournament
+- [x] Add players from the central pool
+- [x] Change participant active status
+- [x] Generate a fair pending match
+- [x] Record only valid final scores from `5:0` through `5:4`, or the reverse
+- [x] Delete the latest pending or completed match repeatedly
+- [x] Complete a tournament
+- [x] Reopen a native completed tournament
+- [x] Require a valid session inside every Server Action
+- [x] Use atomic statements, transactional D1 batches, and uniqueness constraints for concurrent operations
+- [x] Translate database constraint failures into German UI errors
 
 Definition of done: the active-tournament workflow survives refreshes and cannot create two active tournaments or two pending matches for one tournament.
 
