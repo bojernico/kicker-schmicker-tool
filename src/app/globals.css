@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+:root {
+  --lime: #77b300;
+  --ink: #202321;
+  --line: #dde1da;
+  --soft: #f4f5f2;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--soft); }
+body {
+  margin: 0;
+  min-width: 1024px;
+  min-height: 100vh;
+  color: var(--ink);
+  background: var(--soft);
+  font-family: "League Spartan", "Avenir Next", "Segoe UI", Arial, sans-serif;
+  font-synthesis: none;
+}
+button, input { font: inherit; }
+button:focus-visible, a:focus-visible, input:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--lime), transparent 65%);
+  outline-offset: 2px;
+}

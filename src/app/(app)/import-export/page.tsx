@@ -1,0 +1,8 @@
+import { Download, FileJson, Upload } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
+
+export const metadata = { title: "Import und Export" };
+
+export default function ImportExportPage() {
+  return <><PageHeader eyebrow="Datenaustausch" title="Import / Export" description="Kickertool-JSON und das eigene CSV-ZIP-Format." /><div className="grid grid-cols-2 gap-4 p-10"><section className="rounded-lg border border-zinc-200 bg-white p-6"><span className="grid size-12 place-items-center rounded bg-lime-50 text-[#77B300]"><Upload /></span><h2 className="mt-5 text-xl font-black">Archiv importieren</h2><p className="mt-2 text-sm leading-relaxed text-zinc-500">Importvorschau, Spielerzuordnung und atomare Bestätigung werden in der nächsten Implementierungsetappe angeschlossen.</p><div className="mt-5 flex gap-2"><button disabled className="flex items-center gap-2 rounded-md bg-zinc-200 px-4 py-2.5 text-sm font-bold text-zinc-500"><FileJson size={17}/> Kickertool JSON</button><button disabled className="rounded-md bg-zinc-200 px-4 py-2.5 text-sm font-bold text-zinc-500">CSV-ZIP</button></div></section><section className="rounded-lg border border-zinc-200 bg-white p-6"><span className="grid size-12 place-items-center rounded bg-zinc-100 text-zinc-500"><Download /></span><h2 className="mt-5 text-xl font-black">Turnier exportieren</h2><p className="mt-2 text-sm leading-relaxed text-zinc-500">Der Export bündelt Turnier, Teilnehmer und Spiele in drei CSV-Dateien.</p><button disabled className="mt-5 flex items-center gap-2 rounded-md bg-zinc-200 px-4 py-2.5 text-sm font-bold text-zinc-500"><Download size={17}/> CSV-ZIP erstellen</button></section></div></>;
+}
