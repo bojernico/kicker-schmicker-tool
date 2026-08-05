@@ -10,12 +10,12 @@ Desktop-first Web-App für das fortlaufende softaware Quartalsturnier.
 - interaktiver Turnierarbeitsplatz aus dem UI-Prototyp
 - reine, getestete Funktionen für Paarung, Ergebnisregeln, Statistiken und Rangliste
 - D1-Startmigration mit den zentralen Tabellen und Eindeutigkeitsregeln
-- authentifizierte, serverseitige D1-Lesemodelle für Turnier, Spieler, Spiele und Rangliste
+- authentifizierte, serverseitige D1-Lese- und Schreiboperationen für Turnier, Spieler, Spiele und Rangliste
 - idempotenter Entwicklungs-Seed mit anonymisierten Spielern sowie abgeschlossenen und einem offenen Spiel
 - erste Ansichten für Rangliste, Spielerprofile, Archiv und Import/Export
 - OpenNext-/Wrangler-Konfiguration für Cloudflare Workers
 
-Die Ansichten lesen über das Cloudflare-Binding `DB` aus D1. Schreiboperationen bleiben bis zur nächsten Etappe lokal und werden anschließend durch transaktionale Server Actions ersetzt.
+Die Ansichten lesen über das Cloudflare-Binding `DB` aus D1. Turnieränderungen laufen über authentifizierte Server Actions und werden direkt in D1 persistiert. Atomare Statements, transaktionale Batches und Datenbank-Constraints schützen konkurrierende Änderungen.
 
 ## Lokal starten
 

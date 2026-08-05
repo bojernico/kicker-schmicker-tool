@@ -1,24 +1,33 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { Check, CircleAlert, Plus, Trash2, Trophy } from "lucide-react";
-import { generatePairing } from "@/lib/domain/pairing";
 import { canGenerateMatch, isValidFinalScore } from "@/lib/domain/rules";
 import { calculateStatistics, rankPlayers } from "@/lib/domain/statistics";
 import type { CompletedMatch, PendingMatch, Player } from "@/lib/domain/types";
+import {
+  deleteLatestMatchAction,
+  generatePendingMatchAction,
+  recordFinalScoreAction,
+  setParticipantActiveAction,
+  type TournamentActionResult,
+} from "@/app/(app)/turnier/actions";
 
 export function TournamentWorkspace({
+  tournamentId,
   initialPlayers,
   initialMatches,
   initialPending,
 }: {
+  tournamentId: string;
   initialPlayers: Player[];
   initialMatches: CompletedMatch[];
   initialPending: PendingMatch | null;
 }) {
-  const [players, setPlayers] = useState(initialPlayers);
-  const [matches, setMatches] = useState(initialMatches);
-  const [pending, setPending] = useState<PendingMatch | null>(initialPending);
+  const [isMutating, startMutation] = useTransition();
+  const players = initialPlayers;
+  const matches = initialMatches;
+  const pending = initialPending;
   const [scoreA, setScoreA] = useState(0);
   const [scoreB, setScoreB] = useState(0);
   const [notice, setNotice] = useState(
@@ -31,10 +40,7 @@ export function TournamentWorkspace({
   const canGenerate = canGenerateMatch(activeCount, Boolean(pending));
 
   function createMatch() {
-    const next = generatePairing(players, matches, (matches.at(-1)?.number ?? 0) + 1);
-    if (!next) return;
-    setPending(next); setScoreA(0); setScoreB(0);
-    setNotice(`Spiel #${next.number} wurde nach Einsätzen, Pausen und Wiederholungen erzeugt.`);
+    runMutation(() => generatePendingMatchAction());
   }
 
   function togglePlayer(playerId: string) {
@@ -43,27 +49,27 @@ export function TournamentWorkspace({
       setNotice("Aktivstatus gesperrt: offenes Spiel zuerst abschließen oder löschen.");
       return;
     }
-    setPlayers((current) => current.map((entry) => entry.id === playerId ? { ...entry, active: !entry.active } : entry));
-    setNotice(`${player.name} ist jetzt ${player.active ? "inaktiv" : "aktiv"}.`);
+    runMutation(() => setParticipantActiveAction(tournamentId, playerId, !player.active));
   }
 
   function completeMatch() {
     if (!pending || !isValidFinalScore(scoreA, scoreB)) return;
-    const completed: CompletedMatch = { ...pending, id: `local-${Date.now()}`, scoreA, scoreB, completedAt: new Date().toISOString() };
-    setMatches((current) => [...current, completed]);
-    setPending(null); setScoreA(0); setScoreB(0);
-    setNotice(`Spiel #${completed.number} abgeschlossen — Rangliste neu berechnet.`);
+    runMutation(() => recordFinalScoreAction(scoreA, scoreB));
   }
 
   function deleteLast() {
-    if (pending) {
-      setPending(null); setScoreA(0); setScoreB(0); setNotice("Offenes Spiel gelöscht.");
-      return;
-    }
-    const last = matches.at(-1);
-    if (!last) return;
-    setMatches((current) => current.slice(0, -1));
-    setNotice(`Spiel #${last.number} gelöscht — Statistiken neu berechnet.`);
+    runMutation(() => deleteLatestMatchAction());
+  }
+
+  function runMutation(operation: () => Promise<TournamentActionResult>) {
+    startMutation(async () => {
+      const result = await operation();
+      setNotice(result.message);
+      if (result.ok) {
+        setScoreA(0);
+        setScoreB(0);
+      }
+    });
   }
 
   return (
@@ -84,17 +90,17 @@ export function TournamentWorkspace({
               <Team label="Team Anthrazit" ids={pending.teamB} playerById={playerById} align="right" />
             </div>
             <div className="mt-7 flex justify-center gap-8"><ScorePicker label="Team Limette" value={scoreA} onChange={(value) => { setScoreA(value); if (value === 5 && scoreB === 5) setScoreB(4); }} /><ScorePicker label="Team Anthrazit" value={scoreB} onChange={(value) => { setScoreB(value); if (value === 5 && scoreA === 5) setScoreA(4); }} /></div>
-            <div className="mt-7 flex justify-center gap-3 border-t border-zinc-200 pt-6"><button onClick={deleteLast} className="flex cursor-pointer items-center gap-2 rounded-md border border-zinc-200 px-4 py-2.5 text-sm font-bold text-red-700 hover:bg-red-50"><Trash2 size={17} /> Löschen</button><button onClick={completeMatch} disabled={!isValidFinalScore(scoreA, scoreB)} className="flex cursor-pointer items-center gap-2 rounded-md bg-[#77B300] px-5 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-35"><Check size={17} /> Spiel abschließen</button></div>
+            <div className="mt-7 flex justify-center gap-3 border-t border-zinc-200 pt-6"><button onClick={deleteLast} disabled={isMutating} className="flex cursor-pointer items-center gap-2 rounded-md border border-zinc-200 px-4 py-2.5 text-sm font-bold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-35"><Trash2 size={17} /> Löschen</button><button onClick={completeMatch} disabled={isMutating || !isValidFinalScore(scoreA, scoreB)} className="flex cursor-pointer items-center gap-2 rounded-md bg-[#77B300] px-5 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-35"><Check size={17} /> Spiel abschließen</button></div>
           </div>
         ) : (
-          <div className="flex min-h-72 flex-col items-center justify-center p-10 text-center"><span className="grid size-16 place-items-center rounded-full bg-lime-50 text-[#77B300]"><Trophy size={31} /></span><h3 className="mt-5 text-2xl font-black">Kein offenes Spiel</h3><p className="mt-2 max-w-md text-sm leading-relaxed text-zinc-500">Die nächste Paarung bevorzugt ausgeglichene Einsätze und vermeidet wiederholte Partner und Gegner.</p><button onClick={createMatch} disabled={!canGenerate} className="mt-5 flex cursor-pointer items-center gap-2 rounded-md bg-[#77B300] px-5 py-3 text-sm font-black text-white shadow-lg shadow-lime-900/10 disabled:cursor-not-allowed disabled:opacity-35"><Plus size={18} /> Nächstes Spiel erzeugen</button>{activeCount < 4 ? <span className="mt-3 text-xs font-bold text-red-600">Mindestens vier aktive Spieler erforderlich.</span> : null}</div>
+          <div className="flex min-h-72 flex-col items-center justify-center p-10 text-center"><span className="grid size-16 place-items-center rounded-full bg-lime-50 text-[#77B300]"><Trophy size={31} /></span><h3 className="mt-5 text-2xl font-black">Kein offenes Spiel</h3><p className="mt-2 max-w-md text-sm leading-relaxed text-zinc-500">Die nächste Paarung bevorzugt ausgeglichene Einsätze und vermeidet wiederholte Partner und Gegner.</p><button onClick={createMatch} disabled={isMutating || !canGenerate} className="mt-5 flex cursor-pointer items-center gap-2 rounded-md bg-[#77B300] px-5 py-3 text-sm font-black text-white shadow-lg shadow-lime-900/10 disabled:cursor-not-allowed disabled:opacity-35"><Plus size={18} /> Nächstes Spiel erzeugen</button>{activeCount < 4 ? <span className="mt-3 text-xs font-bold text-red-600">Mindestens vier aktive Spieler erforderlich.</span> : null}</div>
         )}
       </section>
       <div className="mt-4 grid grid-cols-2 gap-4">
-        <section className="rounded-lg border border-zinc-200 bg-white p-5"><div className="mb-4 flex items-end justify-between"><div><span className="text-[10px] font-black uppercase tracking-[0.16em] text-[#77B300]">Teilnehmer</span><h2 className="mt-1 text-lg font-black">Heute dabei</h2></div><strong className="text-xl text-[#77B300]">{activeCount}/{players.length}</strong></div><div className="grid grid-cols-2 gap-1">{players.map((player, index) => { const item = stats.get(player.id)!; return <button key={player.id} onClick={() => togglePlayer(player.id)} className="flex cursor-pointer items-center gap-3 rounded-md p-2 text-left hover:bg-zinc-50"><Avatar name={player.name} index={index} /><span className="min-w-0 flex-1"><strong className="block text-sm">{player.name}</strong><small className="block text-[10px] text-zinc-500">{item.games} Spiele · {Math.round(item.winRate * 100)} %</small></span><i className={`size-2.5 rounded-full ${player.active ? "bg-[#77B300] ring-4 ring-lime-100" : "border border-zinc-300"}`} /></button>; })}</div></section>
+        <section className="rounded-lg border border-zinc-200 bg-white p-5"><div className="mb-4 flex items-end justify-between"><div><span className="text-[10px] font-black uppercase tracking-[0.16em] text-[#77B300]">Teilnehmer</span><h2 className="mt-1 text-lg font-black">Heute dabei</h2></div><strong className="text-xl text-[#77B300]">{activeCount}/{players.length}</strong></div><div className="grid grid-cols-2 gap-1">{players.map((player, index) => { const item = stats.get(player.id)!; return <button key={player.id} onClick={() => togglePlayer(player.id)} disabled={isMutating} className="flex cursor-pointer items-center gap-3 rounded-md p-2 text-left hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50"><Avatar name={player.name} index={index} /><span className="min-w-0 flex-1"><strong className="block text-sm">{player.name}</strong><small className="block text-[10px] text-zinc-500">{item.games} Spiele · {Math.round(item.winRate * 100)} %</small></span><i className={`size-2.5 rounded-full ${player.active ? "bg-[#77B300] ring-4 ring-lime-100" : "border border-zinc-300"}`} /></button>; })}</div></section>
         <section className="rounded-lg border border-zinc-200 bg-white p-5"><div className="mb-4"><span className="text-[10px] font-black uppercase tracking-[0.16em] text-[#77B300]">Zwischenstand</span><h2 className="mt-1 text-lg font-black">Rangliste</h2></div><div>{ranking.slice(0, 5).map((entry, index) => { const player = playerById.get(entry.playerId)!; return <div key={entry.playerId} className="grid min-h-12 grid-cols-[28px_34px_1fr_55px_45px] items-center gap-2 border-t border-zinc-100 text-xs"><span className="text-center font-black text-zinc-400">{entry.rank ?? "—"}</span><Avatar name={player.name} index={index} small /><span><strong className="block">{player.name}</strong>{entry.provisional ? <small className="rounded bg-amber-100 px-1.5 py-0.5 text-[8px] font-black uppercase text-amber-800">Vorläufig</small> : null}</span><strong>{Math.round(entry.winRate * 100)} %</strong><span className={`text-right ${entry.goalDifference >= 0 ? "text-[#659900]" : "text-zinc-500"}`}>{entry.goalDifference > 0 ? "+" : ""}{entry.goalDifference}</span></div>; })}</div></section>
       </div>
-      <button onClick={deleteLast} className="mt-4 flex cursor-pointer items-center gap-2 text-xs font-bold text-zinc-500 hover:text-red-700"><Trash2 size={15} /> Letztes Spiel löschen</button>
+      <button onClick={deleteLast} disabled={isMutating || (!pending && matches.length === 0)} className="mt-4 flex cursor-pointer items-center gap-2 text-xs font-bold text-zinc-500 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-35"><Trash2 size={15} /> Letztes Spiel löschen</button>
     </div>
   );
 }

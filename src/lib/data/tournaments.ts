@@ -176,7 +176,7 @@ export async function getPlayerProfileReadModel(playerId: string): Promise<Playe
   return { player, players, matches, statistics };
 }
 
-async function loadActiveTournament(database: D1Database): Promise<Tournament | null> {
+export async function loadActiveTournament(database: D1Database): Promise<Tournament | null> {
   const row = await database.prepare(`
     SELECT id, name, quarter, source, status, started_at, ended_at
     FROM tournaments
@@ -186,7 +186,7 @@ async function loadActiveTournament(database: D1Database): Promise<Tournament | 
   return row ? mapTournament(row) : null;
 }
 
-async function loadTournamentParticipants(database: D1Database, tournamentId: string): Promise<Player[]> {
+export async function loadTournamentParticipants(database: D1Database, tournamentId: string): Promise<Player[]> {
   const { results } = await database.prepare(`
     SELECT p.id, p.display_name, tp.active
     FROM tournament_players tp
@@ -228,7 +228,7 @@ async function loadAllPlayers(database: D1Database): Promise<Player[]> {
   return results.map(mapPlayer);
 }
 
-async function loadTournamentMatches(database: D1Database, tournamentId: string): Promise<TournamentMatches> {
+export async function loadTournamentMatches(database: D1Database, tournamentId: string): Promise<TournamentMatches> {
   const { results } = await database.prepare(`
     SELECT
       id,
