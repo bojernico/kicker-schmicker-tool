@@ -9,7 +9,7 @@ describe("session token", () => {
   });
 
   afterAll(() => {
-    if (previousSecret === undefined) delete process.env.SESSION_SECRET;
+    if (previousSecret === undefined) Reflect.deleteProperty(process.env, "SESSION_SECRET");
     else process.env.SESSION_SECRET = previousSecret;
   });
 

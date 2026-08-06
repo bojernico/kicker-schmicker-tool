@@ -16,6 +16,25 @@
       "migrations_dir": "db/migrations"
     }
   ],
+  "secrets": {
+    "required": ["APP_USERNAME", "APP_PASSWORD_HASH", "SESSION_SECRET"]
+  },
+  "env": {
+    "preview": {
+      "name": "softaware-kickertool-preview",
+      "secrets": {
+        "required": ["APP_USERNAME", "APP_PASSWORD_HASH", "SESSION_SECRET"]
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "softaware-kickertool-preview",
+          "database_id": "9f4f7aac-9117-4278-9d6a-5d931c3d124c",
+          "migrations_dir": "db/migrations"
+        }
+      ]
+    }
+  },
   "observability": {
     "enabled": true,
     "logs": {
