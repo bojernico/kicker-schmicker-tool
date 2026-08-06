@@ -4,8 +4,10 @@ import { useActionState } from "react";
 import { Trophy } from "lucide-react";
 import {
   createTournamentFormAction,
-  initialTournamentFormState,
+  type TournamentFormState,
 } from "@/app/(app)/turnier/actions";
+
+const initialTournamentFormState: TournamentFormState = { status: "idle", message: "" };
 
 export function CreateTournamentForm({ defaultName, quarter }: { defaultName: string; quarter: string }) {
   const [state, formAction, pending] = useActionState(createTournamentFormAction, initialTournamentFormState);

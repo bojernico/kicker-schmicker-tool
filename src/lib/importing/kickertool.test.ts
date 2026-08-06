@@ -59,6 +59,51 @@ describe("Kickertool import parser", () => {
     const duplicatePlayers = [{ _id: "same", _name: "A" }, { _id: "same", _name: "B" }];
     expect(() => parseKickertoolJson(exportJson({ players: duplicatePlayers }))).toThrow("doppelte Spieler-ID");
   });
+
+  it("parses current exports with qualifying groups, embedded teams and score arrays", () => {
+    const people = ["Ada", "Berta", "Carla", "Dora"].map((name, index) => ({
+      _id: `p${index + 1}`,
+      name,
+      removed: false,
+      deactivated: false,
+      markedForRemoval: false,
+      players: [],
+    }));
+    const currentExport = {
+      _id: "current-tournament",
+      name: "Aktuelles Exportformat",
+      createdAt: "2026-07-04T12:00:00.000Z",
+      qualifying: [{
+        name: "Vorrunde",
+        participants: people,
+        rounds: [{
+          name: "Runde 1",
+          matches: [{
+            _id: "current-match",
+            valid: true,
+            timeEnd: 1783168200000,
+            result: [5, 2],
+            team1: { _id: "team-a", name: "A", players: people.slice(0, 2) },
+            team2: { _id: "team-b", name: "B", players: people.slice(2, 4) },
+          }],
+        }],
+      }],
+    };
+
+    const result = parseKickertoolJson(JSON.stringify(currentExport));
+
+    expect(result).toMatchObject({ externalId: "current-tournament", suggestedQuarter: "2026-Q3" });
+    expect(result.players).toHaveLength(4);
+    expect(result.matches).toEqual([expect.objectContaining({
+      externalId: "current-match",
+      round: "Runde 1",
+      teamA: ["p1", "p2"],
+      teamB: ["p3", "p4"],
+      scoreA: 5,
+      scoreB: 2,
+    })]);
+    expect(result.issues).toEqual([]);
+  });
 });
 
 describe("player mapping suggestions", () => {

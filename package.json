@@ -9,7 +9,12 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "npm run test:unit && npm run test:d1",
+    "test:unit": "vitest run",
+    "test:d1": "vitest run --config vitest.d1.config.mts",
+    "test:e2e": "node scripts/setup-e2e-db.mjs && playwright test",
+    "test:fixture": "vitest run src/lib/importing/import-fixture.test.ts",
+    "test:private-export": "vitest run --config vitest.private.config.mts --disableConsoleIntercept",
     "test:watch": "vitest",
     "db:migrate": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
@@ -33,7 +38,9 @@
     "zod": "4.0.17"
   },
   "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.20.2",
     "@cloudflare/workers-types": "^5.20260804.1",
+    "@playwright/test": "^1.62.1",
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "24.3.0",
     "@types/react": "19.1.10",

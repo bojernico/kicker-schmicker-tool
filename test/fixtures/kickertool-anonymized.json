@@ -1,0 +1,58 @@
+{
+  "_id": "anonymized-2026-q3",
+  "type": "Tournament",
+  "name": "Anonymisiertes Quartal 3",
+  "created": "2026-07-01T08:00:00.000Z",
+  "players": [
+    { "_id": "p01", "_name": "Spieler 01" },
+    { "_id": "p02", "_name": "Spieler 02" },
+    { "_id": "p03", "_name": "Spieler 03" },
+    { "_id": "p04", "_name": "Spieler 04" },
+    { "_id": "p05", "_name": "Spieler 05" },
+    { "_id": "p06", "_name": "Spieler 06", "deactivated": true }
+  ],
+  "teams": [
+    { "_id": "t01", "players": [{ "_id": "p01" }, { "_id": "p02" }] },
+    { "_id": "t02", "players": [{ "_id": "p03" }, { "_id": "p04" }] }
+  ],
+  "rounds": [
+    {
+      "name": "Vorrunde",
+      "plays": [
+        {
+          "_id": "m01",
+          "valid": true,
+          "team1": { "_id": "t01" },
+          "team2": { "_id": "t02" },
+          "timeEnd": 1783168200000,
+          "disciplines": [{ "sets": [{ "team1": 5, "team2": 4 }] }]
+        },
+        {
+          "_id": "placeholder",
+          "valid": true,
+          "skipped": true
+        }
+      ]
+    }
+  ],
+  "ko": [
+    {
+      "levels": [
+        {
+          "name": "Finale",
+          "plays": [
+            {
+              "_id": "m02",
+              "valid": true,
+              "team1": { "_id": "embedded-a", "Players": [{ "_id": "p01" }, { "_id": "p05" }] },
+              "team2": { "_id": "embedded-b", "Players": [{ "_id": "p02" }, { "_id": "p06" }] },
+              "team1Result": 2,
+              "team2Result": 5,
+              "timeEnd": 1783254600000
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

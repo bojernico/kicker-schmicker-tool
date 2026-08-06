@@ -40,11 +40,28 @@ Danach [http://localhost:3000](http://localhost:3000) öffnen.
 ## Prüfen
 
 ```powershell
+npx playwright install chromium
 npm run test
+npm run test:e2e
 npm run typecheck
 npm run lint
 npm run build
 ```
+
+Die anonymisierte Import-Fixture wird auch separat geprüft:
+
+```powershell
+npm run test:fixture
+```
+
+Ein privater Realexport wird bewusst weder eingecheckt noch von der normalen Testsuite gelesen. Lege ihn beispielsweise unter dem ignorierten Ordner `private-fixtures` ab und starte die getrennte Prüfung:
+
+```powershell
+$env:KICKERTOOL_PRIVATE_EXPORT = Resolve-Path private-fixtures/export.json
+npm run test:private-export
+```
+
+Die private Prüfung gibt ausschließlich aggregierte Anzahlen aus, keine Namen oder externen IDs.
 
 ## Datenbank
 

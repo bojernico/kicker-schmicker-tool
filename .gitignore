@@ -6,6 +6,9 @@
 /out
 /.open-next
 /.wrangler
+/playwright-report
+/test-results
+/private-fixtures
 
 # local environment and logs
 .env*
