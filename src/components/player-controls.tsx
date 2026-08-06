@@ -5,8 +5,10 @@ import { Archive, Plus } from "lucide-react";
 import {
   archivePlayerAction,
   createPlayerAction,
-  initialPlayerActionState,
+  type PlayerActionState,
 } from "@/app/(app)/spieler/actions";
+
+const initialPlayerActionState: PlayerActionState = { status: "idle", message: "" };
 
 export function CreatePlayerControl() {
   const [state, formAction, pending] = useActionState(createPlayerAction, initialPlayerActionState);

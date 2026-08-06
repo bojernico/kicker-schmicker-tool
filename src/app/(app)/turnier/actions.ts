@@ -24,8 +24,6 @@ export type TournamentFormState = {
   message: string;
 };
 
-export const initialTournamentFormState: TournamentFormState = { status: "idle", message: "" };
-
 export async function createTournamentFormAction(
   previousState: TournamentFormState,
   formData: FormData,

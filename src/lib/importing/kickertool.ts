@@ -37,7 +37,7 @@ const knockOutSchema = z.object({
   leftLevels: z.array(levelSchema).optional().default([]),
   third: levelSchema.optional(),
 });
-const tournamentSchema = z.object({
+const legacyTournamentSchema = z.object({
   _id: idSchema,
   type: z.literal("Tournament").optional(),
   name: z.string().trim().min(1).max(200),
@@ -46,6 +46,53 @@ const tournamentSchema = z.object({
   teams: z.array(teamSchema).optional().default([]),
   rounds: z.array(roundSchema).optional().default([]),
   ko: z.array(knockOutSchema).optional().default([]),
+});
+
+const modernPersonSchema = z.object({
+  _id: idSchema,
+  name: z.string().trim().min(1).max(200),
+  removed: z.boolean().optional().default(false),
+  deactivated: z.boolean().optional().default(false),
+  markedForRemoval: z.boolean().optional().default(false),
+});
+const modernParticipantSchema = modernPersonSchema.extend({
+  players: z.array(modernPersonSchema).optional().default([]),
+});
+const modernSetSchema = z.object({
+  scores: z.tuple([
+    z.number().int().nonnegative().nullable(),
+    z.number().int().nonnegative().nullable(),
+  ]).nullish().transform((value) => value ?? undefined),
+});
+const modernDisciplineSchema = z.object({ sets: z.array(modernSetSchema).optional().default([]) });
+const modernMatchSchema = z.object({
+  _id: idSchema,
+  valid: z.boolean().optional().default(false),
+  deactivated: z.boolean().optional().default(false),
+  skipped: z.boolean().optional().default(false),
+  timeEnd: z.number().int().nonnegative().nullish().transform((value) => value ?? undefined),
+  result: z.tuple([
+    z.number().int().nonnegative().nullable(),
+    z.number().int().nonnegative().nullable(),
+  ]).nullish().transform((value) => value ?? undefined),
+  team1: modernParticipantSchema.nullish().transform((value) => value ?? undefined),
+  team2: modernParticipantSchema.nullish().transform((value) => value ?? undefined),
+  disciplines: z.array(modernDisciplineSchema).optional().default([]),
+});
+const modernRoundSchema = z.object({
+  name: z.string().nullish().transform((value) => value ?? ""),
+  matches: z.array(modernMatchSchema).optional().default([]),
+});
+const modernGroupSchema = z.object({
+  name: z.string().nullish().transform((value) => value ?? ""),
+  participants: z.array(modernParticipantSchema).optional().default([]),
+  rounds: z.array(modernRoundSchema).optional().default([]),
+});
+const modernTournamentSchema = z.object({
+  _id: idSchema,
+  name: z.string().trim().min(1).max(200),
+  createdAt: z.iso.datetime({ offset: true }).optional(),
+  qualifying: z.array(modernGroupSchema).min(1),
 });
 
 export type KickertoolImportedPlayer = {
@@ -92,6 +139,8 @@ export class KickertoolImportError extends Error {
 
 type ParsedPlay = z.infer<typeof playSchema>;
 type ParsedSide = z.infer<typeof sideSchema>;
+type LegacyTournament = z.infer<typeof legacyTournamentSchema>;
+type ModernTournament = z.infer<typeof modernTournamentSchema>;
 
 export function parseKickertoolJson(raw: string): KickertoolImport {
   let json: unknown;
@@ -101,14 +150,19 @@ export function parseKickertoolJson(raw: string): KickertoolImport {
     throw new KickertoolImportError("Die Datei enthält kein gültiges JSON.");
   }
 
-  const parsed = tournamentSchema.safeParse(json);
-  if (!parsed.success) {
-    const detail = parsed.error.issues[0];
+  const legacyParsed = legacyTournamentSchema.safeParse(json);
+  if (legacyParsed.success) return buildImport(legacyParsed.data);
+
+  const modernParsed = modernTournamentSchema.safeParse(json);
+  if (modernParsed.success) return buildImport(normalizeModernTournament(modernParsed.data));
+
+  const preferredError = isModernTournamentCandidate(json) ? modernParsed.error : legacyParsed.error;
+  const detail = preferredError.issues[0];
     const path = detail?.path.length ? ` (${detail.path.join(".")})` : "";
     throw new KickertoolImportError(`Die Datei ist kein unterstützter Kickertool-Export${path}.`);
-  }
+}
 
-  const tournament = parsed.data;
+function buildImport(tournament: LegacyTournament): KickertoolImport {
   const players = tournament.players.map((player) => ({
     externalId: player._id,
     displayName: player._name.replace(/\s+/g, " ").trim(),
@@ -185,6 +239,65 @@ export function parseKickertoolJson(raw: string): KickertoolImport {
     matches,
     issues,
   };
+}
+
+function normalizeModernTournament(tournament: ModernTournament): LegacyTournament {
+  const playersById = new Map<string, z.infer<typeof modernPersonSchema>>();
+  for (const group of tournament.qualifying) {
+    for (const participant of group.participants) {
+      const people = participant.players.length > 0 ? participant.players : [participant];
+      for (const person of people) {
+        const existing = playersById.get(person._id);
+        if (existing && normalizePlayerName(existing.name) !== normalizePlayerName(person.name)) {
+          throw new KickertoolImportError("Der Export enthält widersprüchliche Angaben zu einer Spieler-ID.");
+        }
+        playersById.set(person._id, person);
+      }
+    }
+  }
+
+  const multipleGroups = tournament.qualifying.length > 1;
+  return legacyTournamentSchema.parse({
+    _id: tournament._id,
+    name: tournament.name,
+    created: tournament.createdAt,
+    players: [...playersById.values()].map((player) => ({
+      _id: player._id,
+      _name: player.name,
+      removed: player.removed,
+      deactivated: player.deactivated,
+      markedForRemoval: player.markedForRemoval,
+    })),
+    rounds: tournament.qualifying.flatMap((group) => group.rounds.map((round) => ({
+      name: multipleGroups && group.name ? `${group.name}: ${round.name}` : round.name,
+      plays: round.matches.map((match) => ({
+        _id: match._id,
+        valid: match.valid,
+        deactivated: match.deactivated,
+        skipped: match.skipped,
+        timeEnd: match.timeEnd,
+        team1Result: match.result?.[0] ?? undefined,
+        team2Result: match.result?.[1] ?? undefined,
+        team1: modernSideToLegacy(match.team1),
+        team2: modernSideToLegacy(match.team2),
+        disciplines: match.disciplines.map((discipline) => ({
+          sets: discipline.sets.map((set) => ({
+            team1: set.scores?.[0] ?? undefined,
+            team2: set.scores?.[1] ?? undefined,
+          })),
+        })),
+      })),
+    }))),
+  });
+}
+
+function modernSideToLegacy(side: z.infer<typeof modernParticipantSchema> | undefined) {
+  if (!side) return undefined;
+  return { _id: side._id, players: side.players.map((player) => ({ _id: player._id })) };
+}
+
+function isModernTournamentCandidate(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && "qualifying" in value;
 }
 
 function collectPlays(rounds: z.infer<typeof roundSchema>[], knockOuts: z.infer<typeof knockOutSchema>[]) {

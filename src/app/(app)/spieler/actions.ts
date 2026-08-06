@@ -15,8 +15,6 @@ export type PlayerActionState = {
   message: string;
 };
 
-export const initialPlayerActionState: PlayerActionState = { status: "idle", message: "" };
-
 export async function createPlayerAction(
   _previousState: PlayerActionState,
   formData: FormData,

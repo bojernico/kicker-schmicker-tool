@@ -1,12 +1,12 @@
 # softaware Kickertool — Implementation Plan
 
-Last updated: 2026-08-05
+Last updated: 2026-08-06
 
 ## Current position
 
-**Milestones 1–5 are complete. Milestone 6 is next.**
+**Milestones 1–6 are complete. Milestone 7 is next.**
 
-The authenticated Cloudflare D1 read and mutation paths, SQLite migration, development seed, and production tournament/player UI are implemented. Native tournaments can be created, managed, completed, archived, and reopened; player profiles support quarter and all-time statistics with game and relationship records. Kickertool JSON import supports validation, mapping, database comparison, and atomic idempotent confirmation. The versioned CSV ZIP bundle exports and re-imports archived tournaments without data loss; imported tournaments remain immutable and excluded from native pairing. Expanded verification is the next active milestone.
+The authenticated Cloudflare D1 read and mutation paths, SQLite migration, development seed, and production tournament/player UI are implemented. Native tournaments can be created, managed, completed, archived, and reopened; player profiles support quarter and all-time statistics with game and relationship records. Kickertool JSON import supports validation, mapping, database comparison, and atomic idempotent confirmation. The versioned CSV ZIP bundle exports and re-imports archived tournaments without data loss; imported tournaments remain immutable and excluded from native pairing. Expanded verification, including an isolated run against a private real Kickertool export, is complete; preview and production release is next.
 
 ## Milestones
 
@@ -86,12 +86,14 @@ Definition of done: repeated imports update the same archive without duplicates,
 
 ### 6. Verification
 
-- [ ] Expand pairing tests for fairness, pauses, new players, repeats, and strength
-- [ ] Expand statistics and ranking tie-breaker tests
-- [ ] Add D1 integration tests for transactional invariants
-- [ ] Add import mapping, invalid-record, idempotency, and round-trip tests
-- [ ] Add the authenticated end-to-end workflow
-- [ ] Verify the anonymized fixture and the private real export separately
+- [x] Expand pairing tests for fairness, pauses, new players, repeats, and strength
+- [x] Expand statistics and ranking tie-breaker tests
+- [x] Add D1 integration tests for transactional invariants
+- [x] Add import mapping, invalid-record, idempotency, and round-trip tests
+- [x] Add the authenticated end-to-end workflow
+- [x] Verify the anonymized fixture and the private real export separately
+  - [x] Verify the committed anonymized fixture
+  - [x] Run the isolated verifier against the private real export
 
 Definition of done: automated tests cover the acceptance paths from the MVP plan, including rollback and recalculation behavior.
 
