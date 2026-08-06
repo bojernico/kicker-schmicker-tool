@@ -4,9 +4,9 @@ Last updated: 2026-08-06
 
 ## Current position
 
-**Milestones 1–6 are complete. Milestone 7 is next.**
+**Milestones 1–6 are complete. Milestone 7 is in progress.**
 
-The authenticated Cloudflare D1 read and mutation paths, SQLite migration, development seed, and production tournament/player UI are implemented. Native tournaments can be created, managed, completed, archived, and reopened; player profiles support quarter and all-time statistics with game and relationship records. Kickertool JSON import supports validation, mapping, database comparison, and atomic idempotent confirmation. The versioned CSV ZIP bundle exports and re-imports archived tournaments without data loss; imported tournaments remain immutable and excluded from native pairing. Expanded verification, including an isolated run against a private real Kickertool export, is complete; preview and production release is next.
+The authenticated Cloudflare D1 read and mutation paths, SQLite migration, development seed, and production tournament/player UI are implemented. Native tournaments can be created, managed, completed, archived, and reopened; player profiles support quarter and all-time statistics with game and relationship records. Kickertool JSON import supports validation, mapping, database comparison, and atomic idempotent confirmation. The versioned CSV ZIP bundle exports and re-imports archived tournaments without data loss; imported tournaments remain immutable and excluded from native pairing. Expanded verification, including an isolated run against a private real Kickertool export, is complete. The release branch is verified locally; production deployment through GitHub Actions, browser acceptance, and the controlled import remain.
 
 ## Milestones
 
@@ -97,16 +97,20 @@ Definition of done: repeated imports update the same archive without duplicates,
 
 Definition of done: automated tests cover the acceptance paths from the MVP plan, including rollback and recalculation behavior.
 
-### 7. Preview and production release
+### 7. Production release
 
-- [x] Configure and deploy a Cloudflare Workers preview
-- [ ] Configure Preview D1 and Cloudflare Worker secrets
-- [ ] Run browser acceptance testing on Preview
-- [ ] Apply the production D1 migration with Wrangler
-- [ ] Configure production credentials and session secret
+- [x] Prepare an optional isolated Preview D1 database
+  - [x] Create and bind the Preview D1 database
+  - [x] Apply the initial migration
+  - [x] Seed it with anonymized acceptance-test data
+- [x] Defer Preview Worker credentials and browser testing for the initial release
+- [x] Apply the production D1 migration with Wrangler
+- [x] Configure production credentials and session secret
+- [ ] Merge the release PR and deploy to production through GitHub Actions
+- [ ] Run browser acceptance testing on production
+- [ ] Remove the anonymized development seed before the controlled import
 - [ ] Run the first controlled Kickertool import
 - [ ] Verify the imported count and skipped placeholder
-- [ ] Promote the verified deployment to production
 
 Definition of done: the protected Cloudflare Workers production application is live, the controlled import is verified, and all production mutations use D1.
 

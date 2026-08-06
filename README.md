@@ -76,7 +76,7 @@ npm run db:seed:remote
 
 ## Cloudflare Workers
 
-Die Vorschau ist unter [softaware-kickertool.b3r.workers.dev](https://softaware-kickertool.b3r.workers.dev) erreichbar. Die produktive D1-Datenbank ist in Western Europe erstellt, migriert, mit den Entwicklungsdaten befüllt und an `DB` gebunden. Vor dem nächsten Deployment müssen nur noch die drei Anwendungs-Secrets gesetzt werden.
+Die erste Veröffentlichung läuft direkt über den Push auf `main` und den GitHub-Actions-Workflow nach Produktion. Die produktive D1-Datenbank ist in Western Europe erstellt, migriert und an `DB` gebunden. Vor dem kontrollierten Realimport müssen die aktuell enthaltenen anonymisierten Entwicklungsdaten entfernt werden.
 
 ```powershell
 npx wrangler login
@@ -104,6 +104,19 @@ npm run deploy
 ```
 
 Secrets werden mit Wrangler im Cloudflare-Account gesetzt und nicht in `wrangler.jsonc` oder im Repository gespeichert. Die `database_id`, die `d1 create --update-config` einträgt, ist dagegen keine geheime Information.
+
+Eine getrennte Preview-D1 ist für spätere Releases vorbereitet. Falls Preview aktiviert wird, müssen Secrets und Deployment ausdrücklich gegen die benannte Umgebung laufen:
+
+```powershell
+npm run db:migrate:preview
+npm run db:seed:preview
+npx wrangler secret put APP_USERNAME --env preview
+npx wrangler secret put APP_PASSWORD_HASH --env preview
+npx wrangler secret put SESSION_SECRET --env preview
+npm run deploy:preview
+```
+
+Ohne `--env preview` zielen Wrangler-Befehle auf Produktion.
 
 ## UI-Prototyp
 
