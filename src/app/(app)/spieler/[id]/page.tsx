@@ -27,7 +27,7 @@ export default async function PlayerProfilePage({
 
   return (
     <>
-      <PageHeader eyebrow={`Spielerprofil · ${periodLabel}`} title={model.player.name} description={`${stats.games} abgeschlossene Spiele`} action={<PeriodFilter playerId={model.player.id} period={period} quarters={model.quarters} />} />
+      <PageHeader backHref="/spieler" backLabel="Zurück zum Spielerpool" eyebrow={`Spielerprofil · ${periodLabel}`} title={model.player.name} description={`${stats.games} abgeschlossene Spiele`} action={<PeriodFilter playerId={model.player.id} period={period} quarters={model.quarters} />} />
       <div className="grid grid-cols-[1fr_1.5fr] gap-4 p-10">
         <div className="space-y-4">
           <section className="rounded-lg border border-zinc-200 bg-white p-6">

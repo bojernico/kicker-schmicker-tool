@@ -47,7 +47,7 @@ export async function renameTournament(
   const result = await runMutation(() => database.prepare(`
     UPDATE tournaments
     SET name = ?
-    WHERE id = ? AND source = 'native'
+    WHERE id = ? AND status = 'active'
   `).bind(name, id).run());
 
   requireChange(result, "Das Turnier wurde nicht gefunden.");
@@ -63,10 +63,11 @@ export async function addPlayersToTournament(
   const ids = playerIdsSchema.parse(playerIds);
   const placeholders = ids.map(() => "?").join(", ");
   const existing = await database.prepare(`
-    SELECT id
-    FROM players
-    WHERE archived_at IS NULL AND id IN (${placeholders})
-  `).bind(...ids).all<{ id: string }>();
+    SELECT p.id
+    FROM players p
+    JOIN tournaments t ON t.id = ? AND t.status = 'active'
+    WHERE p.archived_at IS NULL AND p.id IN (${placeholders})
+  `).bind(id, ...ids).all<{ id: string }>();
 
   if (existing.results.length !== ids.length) {
     throw new TournamentOperationError("Mindestens ein ausgewählter Spieler ist nicht verfügbar.");
@@ -98,11 +99,15 @@ export async function setParticipantActive(
     SET active = ?
     WHERE tournament_id = ?
       AND player_id = ?
+      AND EXISTS (
+        SELECT 1 FROM tournaments
+        WHERE id = ? AND status = 'active'
+      )
       AND NOT EXISTS (
         SELECT 1 FROM matches
         WHERE tournament_id = ? AND status = 'pending'
       )
-  `).bind(active ? 1 : 0, validTournamentId, validPlayerId, validTournamentId).run());
+  `).bind(active ? 1 : 0, validTournamentId, validPlayerId, validTournamentId, validTournamentId).run());
 
   if (changes(result) === 0) {
     const pending = await database.prepare(`
@@ -173,7 +178,7 @@ export async function recordFinalScore(
       SELECT m.id
       FROM matches m
       JOIN tournaments t ON t.id = m.tournament_id
-      WHERE t.source = 'native' AND t.status = 'active' AND m.status = 'pending'
+      WHERE t.status = 'active' AND m.status = 'pending'
       LIMIT 1
     )
     RETURNING match_number
@@ -190,7 +195,7 @@ export async function deleteLatestMatch(database: D1Database): Promise<string> {
       SELECT m.id
       FROM matches m
       JOIN tournaments t ON t.id = m.tournament_id
-      WHERE t.source = 'native' AND t.status = 'active'
+      WHERE t.status = 'active'
       ORDER BY m.match_number DESC
       LIMIT 1
     )
@@ -209,7 +214,6 @@ export async function completeTournament(database: D1Database, tournamentId: str
     UPDATE tournaments
     SET status = 'completed', ended_at = ?
     WHERE id = ?
-      AND source = 'native'
       AND status = 'active'
       AND NOT EXISTS (
         SELECT 1 FROM matches WHERE tournament_id = ? AND status = 'pending'
@@ -228,16 +232,16 @@ export async function completeTournament(database: D1Database, tournamentId: str
   return "Turnier wurde abgeschlossen.";
 }
 
-export async function reopenTournament(database: D1Database, tournamentId: string): Promise<string> {
+export async function activateTournament(database: D1Database, tournamentId: string): Promise<string> {
   const id = uuidSchema.parse(tournamentId);
   const result = await runMutation(() => database.prepare(`
     UPDATE tournaments
     SET status = 'active', ended_at = NULL
-    WHERE id = ? AND source = 'native' AND status = 'completed'
+    WHERE id = ? AND status IN ('completed', 'imported')
   `).bind(id).run());
 
-  requireChange(result, "Das abgeschlossene Turnier wurde nicht gefunden.");
-  return "Turnier wurde wieder geöffnet.";
+  requireChange(result, "Das archivierte Turnier wurde nicht gefunden.");
+  return "Turnier wurde als aktives Turnier geöffnet.";
 }
 
 async function runMutation<T>(operation: () => Promise<T>): Promise<T> {
@@ -260,7 +264,7 @@ function changes(result: D1Result): number {
 export function translateTournamentDatabaseError(error: unknown): TournamentOperationError {
   const message = error instanceof Error ? error.message : String(error);
 
-  if (message.includes("one_active_native_tournament") || message.includes("UNIQUE constraint failed: tournaments.status")) {
+  if (message.includes("one_active_tournament") || message.includes("one_active_native_tournament") || message.includes("UNIQUE constraint failed: tournaments.status")) {
     return new TournamentOperationError("Es gibt bereits ein aktives Turnier.");
   }
   if (message.includes("one_pending_match_per_tournament") || message.includes("UNIQUE constraint failed: matches.tournament_id")) {

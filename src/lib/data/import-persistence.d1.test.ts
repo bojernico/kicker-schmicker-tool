@@ -5,10 +5,16 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/auth/session", () => ({ requireSession: vi.fn() }));
 vi.mock("@/lib/db/client", () => ({ db: vi.fn() }));
 
-import { confirmCsvImport } from "./csv-import";
+import { confirmCsvImport, CsvImportOverwriteConfirmationError } from "./csv-import";
 import { loadCsvExport } from "./csv-export";
-import { confirmKickertoolImport, ImportOperationError } from "./import-operations";
+import { confirmKickertoolImport, ImportOperationError, ImportOverwriteConfirmationError } from "./import-operations";
 import { createCsvZip } from "../importing/csv-bundle";
+import {
+  activateTournament,
+  completeTournament,
+  generatePendingMatch,
+  recordFinalScore,
+} from "./tournament-operations";
 
 const nativeTournamentId = "40000000-0000-4000-8000-000000000001";
 const nativeMatchId = "50000000-0000-4000-8000-000000000001";
@@ -47,6 +53,7 @@ describe("D1 import persistence", () => {
       skippedMatches: 1,
       invalidMatches: 1,
       newPlayers: 4,
+      removedLocalMatches: 0,
     });
     await expect(confirmKickertoolImport(env.DB, input)).resolves.toEqual({
       newMatches: 0,
@@ -56,6 +63,7 @@ describe("D1 import persistence", () => {
       skippedMatches: 1,
       invalidMatches: 1,
       newPlayers: 0,
+      removedLocalMatches: 0,
     });
 
     expect(await tableCount("players")).toBe(4);
@@ -63,6 +71,27 @@ describe("D1 import persistence", () => {
     expect(await tableCount("matches")).toBe(1);
     expect(await tableCount("player_aliases", "source = 'kickertool'")).toBe(4);
     expect(await tableCount("import_runs", "source = 'kickertool'")).toBe(1);
+    expect(await tableCount("tournament_players", "active = 1")).toBe(4);
+  });
+
+  it("continues an activated Kickertool import with the next match number", async () => {
+    const rawJson = kickertoolJson();
+    await confirmKickertoolImport(env.DB, {
+      rawJson,
+      quarter: "2026-Q3",
+      mappings: Object.fromEntries(["p1", "p2", "p3", "p4"].map((id) => [id, `new:${id}`])),
+    });
+    const tournamentId = await env.DB.prepare("SELECT id FROM tournaments WHERE source = 'kickertool'").first<string>("id");
+    expect(tournamentId).not.toBeNull();
+
+    await activateTournament(env.DB, tournamentId!);
+    await expect(generatePendingMatch(env.DB)).resolves.toBe("Spiel #2 wurde erzeugt.");
+    await expect(recordFinalScore(env.DB, 5, 4)).resolves.toBe("Spiel #2 wurde abgeschlossen.");
+    await expect(completeTournament(env.DB, tournamentId!)).resolves.toBe("Turnier wurde abgeschlossen.");
+
+    expect(await env.DB.prepare("SELECT source FROM tournaments WHERE id = ?1").bind(tournamentId).first<string>("source")).toBe("kickertool");
+    expect(await env.DB.prepare("SELECT status FROM tournaments WHERE id = ?1").bind(tournamentId).first<string>("status")).toBe("completed");
+    expect(await tableCount("matches", `tournament_id = '${tournamentId}'`)).toBe(2);
   });
 
   it("rejects mapping two imported players to the same stored player without changing the archive", async () => {
@@ -98,6 +127,7 @@ describe("D1 import persistence", () => {
       newPlayers: 0,
       matches: 1,
       updatedArchive: false,
+      removedLocalMatches: 0,
     });
     const importedTournamentId = await env.DB.prepare(`
       SELECT id FROM tournaments WHERE source = 'csv' AND external_id = ?
@@ -110,10 +140,60 @@ describe("D1 import persistence", () => {
       newPlayers: 0,
       matches: 1,
       updatedArchive: true,
+      removedLocalMatches: 0,
     });
     expect(await tableCount("tournaments", "source = 'csv'")).toBe(1);
     expect(await tableCount("matches", `tournament_id = '${importedTournamentId}'`)).toBe(1);
     expect(await tableCount("import_runs", "source = 'csv'")).toBe(1);
+    await expect(activateTournament(env.DB, importedTournamentId!)).resolves.toBe("Turnier wurde als aktives Turnier geöffnet.");
+    expect(await env.DB.prepare("SELECT source FROM tournaments WHERE id = ?1").bind(importedTournamentId).first<string>("source")).toBe("csv");
+  });
+
+  it("blocks active re-imports and requires confirmation before deleting local Kickertool matches", async () => {
+    const rawJson = kickertoolJson();
+    const input = {
+      rawJson,
+      quarter: "2026-Q3",
+      mappings: Object.fromEntries(["p1", "p2", "p3", "p4"].map((id) => [id, `new:${id}`])),
+    };
+    await confirmKickertoolImport(env.DB, input);
+    const tournamentId = await env.DB.prepare("SELECT id FROM tournaments WHERE source = 'kickertool'").first<string>("id");
+    expect(tournamentId).not.toBeNull();
+
+    await env.DB.prepare("UPDATE tournaments SET status = 'active', ended_at = NULL WHERE id = ?1").bind(tournamentId).run();
+    await expect(confirmKickertoolImport(env.DB, input)).rejects.toEqual(
+      new ImportOperationError("Ein aktives Turnier kann nicht erneut importiert werden. Schließe es zuerst ab."),
+    );
+
+    await env.DB.prepare("UPDATE tournaments SET status = 'completed', ended_at = ?1 WHERE id = ?2")
+      .bind("2026-08-09T10:00:00.000Z", tournamentId).run();
+    await insertLocalMatch(tournamentId!, 2);
+    await expect(confirmKickertoolImport(env.DB, input)).rejects.toEqual(new ImportOverwriteConfirmationError(1));
+    expect(await tableCount("matches", `tournament_id = '${tournamentId}'`)).toBe(2);
+
+    await expect(confirmKickertoolImport(env.DB, { ...input, allowLocalMatchOverwrite: true })).resolves.toMatchObject({
+      removedLocalMatches: 1,
+    });
+    expect(await tableCount("matches", `tournament_id = '${tournamentId}'`)).toBe(1);
+  });
+
+  it("requires confirmation before a CSV re-import deletes local matches", async () => {
+    await seedCompletedNativeTournament();
+    const original = await loadCsvExport(env.DB, nativeTournamentId);
+    const zipBase64 = bytesToBase64(createCsvZip(original));
+    const mappings = Object.fromEntries(nativePlayerIds.map((id) => [id, id]));
+    await confirmCsvImport(env.DB, { zipBase64, mappings });
+    const tournamentId = await env.DB.prepare("SELECT id FROM tournaments WHERE source = 'csv'").first<string>("id");
+    expect(tournamentId).not.toBeNull();
+    await insertLocalMatch(tournamentId!, 2);
+
+    await expect(confirmCsvImport(env.DB, { zipBase64, mappings })).rejects.toEqual(new CsvImportOverwriteConfirmationError(1));
+    expect(await tableCount("matches", `tournament_id = '${tournamentId}'`)).toBe(2);
+
+    await expect(confirmCsvImport(env.DB, { zipBase64, mappings, allowLocalMatchOverwrite: true })).resolves.toMatchObject({
+      removedLocalMatches: 1,
+    });
+    expect(await tableCount("matches", `tournament_id = '${tournamentId}'`)).toBe(1);
   });
 });
 
@@ -175,6 +255,27 @@ async function seedCompletedNativeTournament(): Promise<void> {
     ) VALUES (?, ?, 1, ?, ?, ?, ?, 'completed', 5, 3, ?, ?)
   `).bind(nativeMatchId, nativeTournamentId, ...nativePlayerIds, endedAt, endedAt));
   await env.DB.batch(statements);
+}
+
+async function insertLocalMatch(tournamentId: string, number: number): Promise<void> {
+  const participants = await env.DB.prepare(`
+    SELECT player_id
+    FROM tournament_players
+    WHERE tournament_id = ?1
+    ORDER BY player_id
+    LIMIT 4
+  `).bind(tournamentId).all<{ player_id: string }>();
+  const playerIds = participants.results.map((participant) => participant.player_id);
+  if (playerIds.length !== 4) throw new Error("Testturnier benötigt vier Teilnehmer.");
+  await env.DB.prepare(`
+    INSERT INTO matches (
+      id, tournament_id, match_number, team_a_player_1_id, team_a_player_2_id,
+      team_b_player_1_id, team_b_player_2_id, status, score_a, score_b, created_at, completed_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'completed', 5, 2, ?, ?)
+  `).bind(
+    crypto.randomUUID(), tournamentId, number, ...playerIds,
+    "2026-08-08T18:00:00.000Z", "2026-08-08T18:00:00.000Z",
+  ).run();
 }
 
 async function tableCount(table: string, where?: string): Promise<number> {

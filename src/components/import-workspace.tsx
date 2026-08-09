@@ -25,6 +25,7 @@ export function ImportWorkspace({ existingPlayers }: { existingPlayers: Player[]
   const [quarter, setQuarter] = useState("");
   const [databaseReport, setDatabaseReport] = useState<ImportChangeReport | null>(null);
   const [actionMessage, setActionMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [allowLocalMatchOverwrite, setAllowLocalMatchOverwrite] = useState(false);
   const [pendingAction, setPendingAction] = useState<"preview" | "confirm" | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -48,6 +49,7 @@ export function ImportWorkspace({ existingPlayers }: { existingPlayers: Player[]
       setQuarter(parsed.suggestedQuarter ?? "");
       setDatabaseReport(null);
       setActionMessage(null);
+      setAllowLocalMatchOverwrite(false);
     } catch (caught) {
       setFileName(file.name);
       setError(caught instanceof KickertoolImportError ? caught.message : "Die Datei konnte nicht gelesen werden.");
@@ -61,13 +63,14 @@ export function ImportWorkspace({ existingPlayers }: { existingPlayers: Player[]
     setPendingAction(kind);
     setActionMessage(null);
     startTransition(async () => {
-      const input = { rawJson, quarter, mappings };
+      const input = { rawJson, quarter, mappings, allowLocalMatchOverwrite: kind === "confirm" && allowLocalMatchOverwrite };
       const result = kind === "preview"
         ? await previewKickertoolImportAction(input)
         : await confirmKickertoolImportAction(input);
       if (result.ok) {
         setDatabaseReport(result.report);
         setActionMessage({ ok: true, text: result.message });
+        if (kind === "preview") setAllowLocalMatchOverwrite(false);
       } else {
         setDatabaseReport(null);
         setActionMessage({ ok: false, text: result.message });
@@ -105,6 +108,8 @@ export function ImportWorkspace({ existingPlayers }: { existingPlayers: Player[]
         fileName={fileName} quarter={quarter}
         setQuarter={(value) => { setQuarter(value); setDatabaseReport(null); setActionMessage(null); }}
         databaseReport={databaseReport} actionMessage={actionMessage}
+        allowLocalMatchOverwrite={allowLocalMatchOverwrite}
+        setAllowLocalMatchOverwrite={setAllowLocalMatchOverwrite}
         isPending={isPending} pendingAction={pendingAction} runAction={runAction}
       /> : null}
     </section>
@@ -121,6 +126,8 @@ function ImportPreview({
   setQuarter,
   databaseReport,
   actionMessage,
+  allowLocalMatchOverwrite,
+  setAllowLocalMatchOverwrite,
   isPending,
   pendingAction,
   runAction,
@@ -134,6 +141,8 @@ function ImportPreview({
   setQuarter: (value: string) => void;
   databaseReport: ImportChangeReport | null;
   actionMessage: { ok: boolean; text: string } | null;
+  allowLocalMatchOverwrite: boolean;
+  setAllowLocalMatchOverwrite: (value: boolean) => void;
   isPending: boolean;
   pendingAction: "preview" | "confirm" | null;
   runAction: (kind: "preview" | "confirm") => void;
@@ -202,7 +211,9 @@ function ImportPreview({
         <Metric label="Neue Spieler" value={databaseReport.newPlayers} tone="success" />
         <Metric label="Übersprungen" value={databaseReport.skippedMatches} />
         <Metric label="Ungültig" value={databaseReport.invalidMatches} tone={databaseReport.invalidMatches ? "danger" : "default"} />
+        <Metric label="Lokale betroffen" value={databaseReport.removedLocalMatches} tone={databaseReport.removedLocalMatches ? "danger" : "default"} />
       </div>
+      {databaseReport.removedLocalMatches > 0 ? <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-xs font-bold text-red-800"><input type="checkbox" checked={allowLocalMatchOverwrite} onChange={(event) => setAllowLocalMatchOverwrite(event.target.checked)} className="mt-0.5" />Ich bestätige, dass {databaseReport.removedLocalMatches} lokal ergänzte Spiele unwiderruflich durch den Importstand ersetzt werden.</label> : null}
     </div> : null}
 
     {actionMessage ? <p className={`flex items-center gap-2 rounded-md p-3 text-xs font-bold ${actionMessage.ok ? "bg-lime-50 text-lime-800" : "bg-red-50 text-red-800"}`}>
@@ -217,7 +228,7 @@ function ImportPreview({
       >{pendingAction === "preview" ? "Vergleich läuft …" : "Mit Datenbank vergleichen"}</button>
       <button
         type="button" onClick={() => runAction("confirm")}
-        disabled={isPending || mappingConflict || !databaseReport}
+        disabled={isPending || mappingConflict || !databaseReport || (databaseReport.removedLocalMatches > 0 && !allowLocalMatchOverwrite)}
         className="rounded-md bg-zinc-900 px-4 py-3 text-sm font-bold text-white hover:bg-zinc-700 disabled:cursor-not-allowed disabled:bg-zinc-300"
       >{pendingAction === "confirm" ? "Import wird gespeichert …" : "Import atomar bestätigen"}</button>
     </div>

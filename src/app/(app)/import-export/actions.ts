@@ -7,17 +7,24 @@ import { db } from "@/lib/db/client";
 import {
   confirmKickertoolImport,
   ImportOperationError,
+  ImportOverwriteConfirmationError,
   previewKickertoolImport,
   type ImportChangeReport,
   type ImportConfirmationInput,
 } from "@/lib/data/import-operations";
 import { KickertoolImportError } from "@/lib/importing/kickertool";
-import { confirmCsvImport, CsvImportOperationError, type CsvImportInput } from "@/lib/data/csv-import";
+import {
+  confirmCsvImport,
+  CsvImportOperationError,
+  CsvImportOverwriteConfirmationError,
+  type CsvImportInput,
+} from "@/lib/data/csv-import";
 import { CsvBundleError } from "@/lib/importing/csv-bundle";
 
 export type ImportActionResult =
   | { ok: true; message: string; report: ImportChangeReport }
-  | { ok: false; message: string };
+  | { ok: false; message: string; confirmationRequired?: false }
+  | { ok: false; message: string; confirmationRequired: true; localMatches: number };
 
 export async function previewKickertoolImportAction(input: ImportConfirmationInput): Promise<ImportActionResult> {
   await requireSession();
@@ -51,15 +58,22 @@ export async function confirmCsvImportAction(input: CsvImportInput): Promise<Imp
       report: {
         newMatches: report.updatedArchive ? 0 : report.matches, changedMatches: report.updatedArchive ? report.matches : 0,
         removedMatches: 0, unchangedMatches: 0, skippedMatches: 0, invalidMatches: 0, newPlayers: report.newPlayers,
+        removedLocalMatches: report.removedLocalMatches,
       },
     };
   } catch (error) {
+    if (error instanceof CsvImportOverwriteConfirmationError) {
+      return { ok: false, message: error.message, confirmationRequired: true, localMatches: error.localMatches };
+    }
     if (error instanceof CsvImportOperationError || error instanceof CsvBundleError) return { ok: false, message: error.message };
     return importErrorResult(error, "Das CSV-Archiv konnte nicht gespeichert werden.");
   }
 }
 
 function importErrorResult(error: unknown, fallback: string): ImportActionResult {
+  if (error instanceof ImportOverwriteConfirmationError) {
+    return { ok: false, message: error.message, confirmationRequired: true, localMatches: error.localMatches };
+  }
   if (error instanceof ImportOperationError || error instanceof KickertoolImportError) return { ok: false, message: error.message };
   if (error instanceof z.ZodError) return { ok: false, message: "Die Importdaten oder das Quartal sind ungültig." };
   console.error(JSON.stringify({ message: "import operation failed", error: String(error) }));
