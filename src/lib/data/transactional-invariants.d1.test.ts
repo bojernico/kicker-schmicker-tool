@@ -9,6 +9,7 @@ vi.mock("./tournaments", () => ({
 }));
 
 import {
+  activateTournament,
   completeTournament,
   createQuarterlyTournament,
   generatePendingMatch,
@@ -41,7 +42,7 @@ describe("D1 transactional invariants", () => {
     ]);
   });
 
-  it("allows only one active native tournament under concurrent creation", async () => {
+  it("allows only one active tournament under concurrent creation", async () => {
     const results = await Promise.allSettled([
       createQuarterlyTournament(env.DB, { name: "Q3 Eins", quarter: "2026-Q3" }),
       createQuarterlyTournament(env.DB, { name: "Q3 Zwei", quarter: "2026-Q3" }),
@@ -52,7 +53,26 @@ describe("D1 transactional invariants", () => {
     expect(results.find((result) => result.status === "rejected")).toMatchObject({
       reason: new TournamentOperationError("Es gibt bereits ein aktives Turnier."),
     });
-    expect(await count("tournaments", "status = 'active' AND source = 'native'")).toBe(1);
+    expect(await count("tournaments", "status = 'active'")).toBe(1);
+  });
+
+  it("activates an imported tournament but never displaces an existing active tournament", async () => {
+    const importedId = "10000000-0000-4000-8000-000000000099";
+    await env.DB.prepare(`
+      INSERT INTO tournaments (id, name, quarter, source, status, started_at, ended_at)
+      VALUES (?, 'Import', '2026-Q2', 'kickertool', 'imported', ?, ?)
+    `).bind(importedId, "2026-04-01T08:00:00.000Z", "2026-06-30T18:00:00.000Z").run();
+
+    await expect(activateTournament(env.DB, importedId)).resolves.toBe("Turnier wurde als aktives Turnier geöffnet.");
+    expect(await tournamentStatus(importedId)).toBe("active");
+
+    await env.DB.prepare("UPDATE tournaments SET status = 'completed', ended_at = ?1 WHERE id = ?2")
+      .bind("2026-08-09T10:00:00.000Z", importedId).run();
+    await seedActiveTournament();
+    await expect(activateTournament(env.DB, importedId)).rejects.toEqual(
+      new TournamentOperationError("Es gibt bereits ein aktives Turnier."),
+    );
+    expect(await tournamentStatus(importedId)).toBe("completed");
   });
 
   it("creates at most one pending match and locks tournament completion", async () => {
@@ -77,11 +97,11 @@ describe("D1 transactional invariants", () => {
     await expect(completeTournament(env.DB, tournamentId)).rejects.toEqual(
       new TournamentOperationError("Das offene Spiel muss zuerst abgeschlossen oder gelöscht werden."),
     );
-    expect(await tournamentStatus()).toBe("active");
+    expect(await tournamentStatus(tournamentId)).toBe("active");
 
     await recordFinalScore(env.DB, 5, 3);
     await completeTournament(env.DB, tournamentId);
-    expect(await tournamentStatus()).toBe("completed");
+    expect(await tournamentStatus(tournamentId)).toBe("completed");
   });
 
   it("rolls back every statement when a D1 batch violates a constraint", async () => {
@@ -131,6 +151,6 @@ async function count(table: string, where?: string): Promise<number> {
   return (await env.DB.prepare(query).first<number>("count")) ?? 0;
 }
 
-async function tournamentStatus(): Promise<string | null> {
-  return env.DB.prepare("SELECT status FROM tournaments WHERE id = ?").bind(tournamentId).first<string>("status");
+async function tournamentStatus(id: string): Promise<string | null> {
+  return env.DB.prepare("SELECT status FROM tournaments WHERE id = ?").bind(id).first<string>("status");
 }

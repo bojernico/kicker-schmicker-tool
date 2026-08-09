@@ -9,6 +9,7 @@ const inputSchema = z.object({
   rawJson: z.string().min(2).max(MAX_JSON_LENGTH),
   quarter: z.string().regex(/^\d{4}-Q[1-4]$/),
   mappings: z.record(z.string().min(1), z.string().min(1)),
+  allowLocalMatchOverwrite: z.boolean().optional(),
 });
 
 export type ImportConfirmationInput = z.infer<typeof inputSchema>;
@@ -20,6 +21,7 @@ export type ImportChangeReport = {
   skippedMatches: number;
   invalidMatches: number;
   newPlayers: number;
+  removedLocalMatches: number;
 };
 
 export type ImportPreviewResult = {
@@ -29,7 +31,7 @@ export type ImportPreviewResult = {
 
 type PlayerRow = { id: string; normalized_name: string };
 type AliasRow = { external_player_id: string; player_id: string };
-type TournamentRow = { id: string };
+type TournamentRow = { id: string; status: "active" | "completed" | "imported" };
 export type ImportedMatchRow = {
   id: string;
   external_id: string;
@@ -60,6 +62,13 @@ export class ImportOperationError extends Error {
   }
 }
 
+export class ImportOverwriteConfirmationError extends ImportOperationError {
+  constructor(public readonly localMatches: number) {
+    super(`${localMatches} lokal ergänzte Spiele werden beim Re-Import gelöscht. Bestätige das Überschreiben ausdrücklich.`);
+    this.name = "ImportOverwriteConfirmationError";
+  }
+}
+
 export async function previewKickertoolImport(database: D1Database, rawInput: ImportConfirmationInput): Promise<ImportPreviewResult> {
   const plan = await buildImportPlan(database, rawInput);
   return { report: plan.report, tournamentId: plan.existingTournament ? plan.tournamentId : null };
@@ -68,12 +77,19 @@ export async function previewKickertoolImport(database: D1Database, rawInput: Im
 export async function confirmKickertoolImport(database: D1Database, rawInput: ImportConfirmationInput): Promise<ImportChangeReport> {
   const input = inputSchema.parse(rawInput);
   const plan = await buildImportPlan(database, input);
+  if (plan.report.removedLocalMatches > 0 && !input.allowLocalMatchOverwrite) {
+    throw new ImportOverwriteConfirmationError(plan.report.removedLocalMatches);
+  }
   const now = new Date().toISOString();
   const completedTimes = plan.parsed.matches.map((match) => match.completedAt).sort();
   const startedAt = plan.parsed.createdAt ?? completedTimes[0] ?? now;
   const endedAt = completedTimes.at(-1) ?? plan.parsed.createdAt ?? now;
   const existingMatchIds = new Map(plan.existingMatches.map((match) => [match.external_id, match.id]));
   const participantIds = [...new Set(plan.playerIds.values())];
+  const participantActive = new Map(plan.parsed.players.map((player) => [
+    requiredPlayerId(plan, player.externalId),
+    !player.inactive,
+  ]));
   const statements: D1PreparedStatement[] = [];
 
   for (const player of plan.newPlayers) {
@@ -111,8 +127,8 @@ export async function confirmKickertoolImport(database: D1Database, rawInput: Im
   for (const playerId of participantIds) {
     statements.push(database.prepare(`
       INSERT INTO tournament_players (tournament_id, player_id, active, joined_at)
-      VALUES (?1, ?2, 0, ?3)
-    `).bind(plan.tournamentId, playerId, now));
+      VALUES (?1, ?2, ?3, ?4)
+    `).bind(plan.tournamentId, playerId, participantActive.get(playerId) ? 1 : 0, now));
   }
   for (const [index, match] of plan.parsed.matches.entries()) {
     const mapped = mapMatch(match, plan.playerIds);
@@ -154,9 +170,12 @@ async function buildImportPlan(database: D1Database, rawInput: ImportConfirmatio
   const [playersResult, aliasesResult, tournament] = await Promise.all([
     database.prepare("SELECT id, normalized_name FROM players").all<PlayerRow>(),
     database.prepare("SELECT external_player_id, player_id FROM player_aliases WHERE source = 'kickertool'").all<AliasRow>(),
-    database.prepare("SELECT id FROM tournaments WHERE source = 'kickertool' AND external_id = ?1 LIMIT 1")
+    database.prepare("SELECT id, status FROM tournaments WHERE source = 'kickertool' AND external_id = ?1 LIMIT 1")
       .bind(parsed.externalId).first<TournamentRow>(),
   ]);
+  if (tournament?.status === "active") {
+    throw new ImportOperationError("Ein aktives Turnier kann nicht erneut importiert werden. Schließe es zuerst ab.");
+  }
   const playersById = new Map(playersResult.results.map((player) => [player.id, player]));
   const playersByName = new Map(playersResult.results.map((player) => [player.normalized_name, player]));
   const aliases = new Map(aliasesResult.results.map((alias) => [alias.external_player_id, alias.player_id]));
@@ -199,10 +218,17 @@ async function buildImportPlan(database: D1Database, rawInput: ImportConfirmatio
       score_a, score_b, completed_at
     FROM matches WHERE tournament_id = ?1 AND external_id IS NOT NULL
   `).bind(tournamentId).all<ImportedMatchRow>()).results : [];
+  const removedLocalMatches = tournament
+    ? (await database.prepare(`
+      SELECT count(*) AS count
+      FROM matches
+      WHERE tournament_id = ?1 AND external_id IS NULL
+    `).bind(tournamentId).first<number>("count")) ?? 0
+    : 0;
 
   return {
     parsed, tournamentId, existingTournament: Boolean(tournament), playerIds, newPlayers, existingMatches,
-    report: compareImportedMatches(parsed, playerIds, existingMatches, newPlayers.length),
+    report: compareImportedMatches(parsed, playerIds, existingMatches, newPlayers.length, removedLocalMatches),
   };
 }
 
@@ -211,6 +237,7 @@ export function compareImportedMatches(
   playerIds: Map<string, string>,
   existingMatches: ImportedMatchRow[],
   newPlayers: number,
+  removedLocalMatches = 0,
 ): ImportChangeReport {
   const existingByExternalId = new Map(existingMatches.map((match) => [match.external_id, match]));
   let newMatches = 0;
@@ -234,6 +261,7 @@ export function compareImportedMatches(
     skippedMatches: parsed.issues.filter((issue) => issue.kind === "skipped").length,
     invalidMatches: parsed.issues.filter((issue) => issue.kind === "invalid").length,
     newPlayers,
+    removedLocalMatches,
   };
 }
 

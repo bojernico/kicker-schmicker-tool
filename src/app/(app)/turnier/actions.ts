@@ -6,13 +6,13 @@ import { requireSession } from "@/lib/auth/session";
 import { db } from "@/lib/db/client";
 import {
   addPlayersToTournament,
+  activateTournament,
   completeTournament,
   createQuarterlyTournament,
   deleteLatestMatch,
   generatePendingMatch,
   recordFinalScore,
   renameTournament,
-  reopenTournament,
   setParticipantActive,
   TournamentOperationError,
 } from "@/lib/data/tournament-operations";
@@ -72,8 +72,8 @@ export async function completeTournamentAction(tournamentId: string): Promise<To
   return authenticatedMutation((database) => completeTournament(database, tournamentId));
 }
 
-export async function reopenTournamentAction(tournamentId: string): Promise<TournamentActionResult> {
-  return authenticatedMutation((database) => reopenTournament(database, tournamentId));
+export async function activateTournamentAction(tournamentId: string): Promise<TournamentActionResult> {
+  return authenticatedMutation((database) => activateTournament(database, tournamentId));
 }
 
 async function authenticatedMutation(

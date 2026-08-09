@@ -7,16 +7,24 @@ import { CSV_BUNDLE_MAX_BYTES, parseCsvZip } from "../importing/csv-bundle";
 const inputSchema = z.object({
   zipBase64: z.string().min(4).max(Math.ceil(CSV_BUNDLE_MAX_BYTES * 4 / 3) + 8),
   mappings: z.record(z.string().min(1), z.string().min(1)),
+  allowLocalMatchOverwrite: z.boolean().optional(),
 });
 export type CsvImportInput = z.infer<typeof inputSchema>;
-export type CsvImportReport = { players: number; newPlayers: number; matches: number; updatedArchive: boolean };
+export type CsvImportReport = { players: number; newPlayers: number; matches: number; updatedArchive: boolean; removedLocalMatches: number };
 type PlayerRow = { id: string; normalized_name: string };
 type AliasRow = { external_player_id: string; player_id: string };
-type TournamentRow = { id: string };
+type TournamentRow = { id: string; status: "active" | "completed" | "imported" };
 type MatchRow = { external_id: string; id: string };
 
 export class CsvImportOperationError extends Error {
   constructor(message: string) { super(message); this.name = "CsvImportOperationError"; }
+}
+
+export class CsvImportOverwriteConfirmationError extends CsvImportOperationError {
+  constructor(public readonly localMatches: number) {
+    super(`${localMatches} lokal ergänzte Spiele werden beim Re-Import gelöscht. Bestätige das Überschreiben ausdrücklich.`);
+    this.name = "CsvImportOverwriteConfirmationError";
+  }
 }
 
 export async function confirmCsvImport(database: D1Database, rawInput: CsvImportInput): Promise<CsvImportReport> {
@@ -29,9 +37,12 @@ export async function confirmCsvImport(database: D1Database, rawInput: CsvImport
   const [playersResult, aliasesResult, tournament] = await Promise.all([
     database.prepare("SELECT id, normalized_name FROM players").all<PlayerRow>(),
     database.prepare("SELECT external_player_id, player_id FROM player_aliases WHERE source = 'csv'").all<AliasRow>(),
-    database.prepare("SELECT id FROM tournaments WHERE source = 'csv' AND external_id = ?1 LIMIT 1")
+    database.prepare("SELECT id, status FROM tournaments WHERE source = 'csv' AND external_id = ?1 LIMIT 1")
       .bind(bundle.tournament.externalId).first<TournamentRow>(),
   ]);
+  if (tournament?.status === "active") {
+    throw new CsvImportOperationError("Ein aktives Turnier kann nicht erneut importiert werden. Schließe es zuerst ab.");
+  }
   const playersById = new Map(playersResult.results.map((player) => [player.id, player]));
   const playersByName = new Map(playersResult.results.map((player) => [player.normalized_name, player.id]));
   const aliases = new Map(aliasesResult.results.map((alias) => [alias.external_player_id, alias.player_id]));
@@ -57,6 +68,16 @@ export async function confirmCsvImport(database: D1Database, rawInput: CsvImport
   const tournamentId = tournament?.id ?? crypto.randomUUID();
   const existingMatches = tournament ? (await database.prepare("SELECT id, external_id FROM matches WHERE tournament_id = ?1 AND external_id IS NOT NULL")
     .bind(tournamentId).all<MatchRow>()).results : [];
+  const removedLocalMatches = tournament
+    ? (await database.prepare(`
+      SELECT count(*) AS count
+      FROM matches
+      WHERE tournament_id = ?1 AND external_id IS NULL
+    `).bind(tournamentId).first<number>("count")) ?? 0
+    : 0;
+  if (removedLocalMatches > 0 && !input.allowLocalMatchOverwrite) {
+    throw new CsvImportOverwriteConfirmationError(removedLocalMatches);
+  }
   const matchIds = new Map(existingMatches.map((match) => [match.external_id, match.id]));
   const now = new Date().toISOString();
   const statements: D1PreparedStatement[] = [];
@@ -93,7 +114,7 @@ export async function confirmCsvImport(database: D1Database, rawInput: CsvImport
     match.scoreA, match.scoreB, match.completedAt, match.externalId,
   ));
   const fingerprint = await sha256(bytes);
-  const report = { players: bundle.players.length, newPlayers: newPlayers.length, matches: bundle.matches.length, updatedArchive: Boolean(tournament) };
+  const report = { players: bundle.players.length, newPlayers: newPlayers.length, matches: bundle.matches.length, updatedArchive: Boolean(tournament), removedLocalMatches };
   statements.push(database.prepare(`
     INSERT INTO import_runs (id, tournament_id, source, file_fingerprint, report, created_at)
     VALUES (?1, ?2, 'csv', ?3, ?4, ?5)

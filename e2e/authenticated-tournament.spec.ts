@@ -4,6 +4,7 @@ test("runs the protected tournament workflow from login to archive", async ({ pa
   test.setTimeout(60_000);
   await page.goto("/turnier");
   await expect(page).toHaveURL(/\/login$/);
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", /\/icon\.svg/);
 
   await page.getByLabel("Benutzername").fill("e2e-user");
   await page.getByLabel("Passwort").fill("wrong-password");
@@ -59,6 +60,22 @@ test("runs the protected tournament workflow from login to archive", async ({ pa
   await expect(page).toHaveURL(/\/archiv$/);
   await expect(page.getByRole("heading", { name: "E2E Quartalsturnier" })).toBeVisible();
   await expect(page.getByText("1", { exact: true })).toBeVisible();
+
+  await page.getByRole("link", { name: "Spielerpool" }).click();
+  const createPlayerControl = page.locator("details").filter({ hasText: "Spieler anlegen" });
+  if (!(await createPlayerControl.evaluate((element) => (element as HTMLDetailsElement).open))) {
+    await createPlayerControl.locator("summary").click();
+  }
+  await page.getByLabel("Name").fill("Eva ohne Spiel");
+  await page.getByRole("button", { name: "Spieler speichern" }).click();
+  const evaCard = page.locator("article").filter({ hasText: "Eva ohne Spiel" });
+  await expect(evaCard.getByText("—", { exact: true })).toBeVisible();
+  await evaCard.getByRole("link", { name: /Eva ohne Spiel/ }).click();
+  await expect(page).toHaveURL(/\/spieler\/[0-9a-f-]+$/);
+  const backLink = page.locator('a[href="/spieler"]').filter({ hasText: "Zurück zum Spielerpool" });
+  await expect(backLink).toBeVisible();
+  await backLink.click();
+  await expect(page.getByRole("heading", { name: "Eva ohne Spiel" })).toBeVisible();
 
   await page.getByRole("button", { name: "Abmelden" }).click();
   await expect(page).toHaveURL(/\/login$/);

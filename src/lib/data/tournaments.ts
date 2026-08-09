@@ -195,20 +195,13 @@ export async function getPlayerPoolReadModel(): Promise<PlayerPoolReadModel> {
   await requireSession();
   const database = await db();
   const activeTournament = await loadActiveTournament(database);
-  const players = await loadPlayerPool(database, activeTournament?.id ?? null);
-
-  if (!activeTournament) {
-    return {
-      players,
-      statistics: [...calculateStatistics(players, []).values()],
-      activeTournament,
-    };
-  }
-
-  const matches = await loadTournamentMatches(database, activeTournament.id);
+  const [players, matches] = await Promise.all([
+    loadPlayerPool(database, activeTournament?.id ?? null),
+    loadAllCompletedMatches(database),
+  ]);
   return {
     players,
-    statistics: [...calculateStatistics(players, matches.completed).values()],
+    statistics: [...calculateStatistics(players, matches).values()],
     activeTournament,
   };
 }
@@ -232,7 +225,7 @@ export async function loadActiveTournament(database: D1Database): Promise<Tourna
   const row = await database.prepare(`
     SELECT id, name, quarter, source, status, started_at, ended_at
     FROM tournaments
-    WHERE source = 'native' AND status = 'active'
+    WHERE status = 'active'
     LIMIT 1
   `).first<TournamentRow>();
   return row ? mapTournament(row) : null;
@@ -298,6 +291,26 @@ export async function loadTournamentMatches(database: D1Database, tournamentId: 
     ORDER BY match_number
   `).bind(tournamentId).all<MatchRow>();
   return mapMatches(results);
+}
+
+async function loadAllCompletedMatches(database: D1Database): Promise<CompletedMatch[]> {
+  const { results } = await database.prepare(`
+    SELECT
+      id,
+      match_number,
+      team_a_player_1_id,
+      team_a_player_2_id,
+      team_b_player_1_id,
+      team_b_player_2_id,
+      status,
+      score_a,
+      score_b,
+      completed_at
+    FROM matches
+    WHERE status = 'completed'
+    ORDER BY completed_at, match_number
+  `).all<MatchRow>();
+  return results.map(mapCompletedMatch);
 }
 
 async function loadCompletedMatchesForPlayer(database: D1Database, playerId: string): Promise<PlayerProfileMatch[]> {

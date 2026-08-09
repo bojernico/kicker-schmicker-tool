@@ -42,6 +42,7 @@ describe("import change report", () => {
       skippedMatches: 1,
       invalidMatches: 1,
       newPlayers: 2,
+      removedLocalMatches: 0,
     });
   });
 });
